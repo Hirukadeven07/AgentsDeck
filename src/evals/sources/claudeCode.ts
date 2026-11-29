@@ -5,6 +5,8 @@ import { TRIM, type Step, type SubAgent, type Trace } from '../types';
  * - a log is one JSON object per line; only `user` and `assistant` lines carry the conversation,
  *   the many other line types (costs, modes, snapshots) are skipped so new ones never break it
  * - a line that does not parse, such as a half-written last line, is skipped too
+ * - text Claude Code writes on the person's side (meta lines, slash-command echoes, reminders) is skipped,
+ *   so it never names a session or counts as the person's last message
  * - sub-agents keep their own logs; their steps are merged in by time and tagged with the agent
  */
 
@@ -17,6 +19,13 @@ export interface RawLog {
 type Json = Record<string, unknown>;
 
 const CONTINUED = 'This session is being continued from a previous conversation';
+
+/**
+ * User-side text that Claude Code writes itself, not the person: slash-command echoes, local command
+ * output, reminders and the caveat before them. Never a prompt, so never a title and never the last word.
+ */
+const WRAPPERS = ['<command-name>', '<command-message>', '<command-args>', '<local-command-stdout>', '<local-command-stderr>', '<system-reminder>', 'Caveat:'];
+const isWrapper = (text: string) => WRAPPERS.some((w) => text.startsWith(w));
 
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
@@ -53,21 +62,28 @@ function stepsOf(log: Json[], agent: string, tools: Map<string, string>): Omit<S
   const steps: Omit<Step, 'i'>[] = [];
   for (const line of log) {
     if (line.type !== 'user' && line.type !== 'assistant') continue;
+    // meta lines are Claude Code's own: the local-command caveat, an expanded skill
+    if (line.isMeta === true) continue;
     const at = Date.parse(String(line.timestamp));
     const message = isObject(line.message) ? line.message : undefined;
     if (!message || Number.isNaN(at)) continue;
     const kind = line.type;
     const push = (s: Partial<Step> & Pick<Step, 'kind' | 'text'>) => steps.push({ at, agent, isError: false, ...s });
+    const say = (raw: string) => {
+      const text = trim(raw, TRIM.message);
+      if (kind === 'user' && isWrapper(text)) return;
+      push({ kind, text });
+    };
 
     if (typeof message.content === 'string') {
-      push({ kind, text: trim(message.content, TRIM.message) });
+      say(message.content);
       continue;
     }
     if (!Array.isArray(message.content)) continue;
     for (const block of message.content) {
       if (!isObject(block)) continue;
       if (block.type === 'text' && typeof block.text === 'string') {
-        push({ kind, text: trim(block.text, TRIM.message) });
+        say(block.text);
       } else if (block.type === 'tool_use' && kind === 'assistant') {
         const callId = str(block.id);
         const tool = str(block.name);

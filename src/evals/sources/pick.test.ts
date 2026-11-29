@@ -51,10 +51,11 @@ describe('groupSessions', () => {
 });
 
 describe('parseGroups', () => {
+  const line = (type: string, content: string) =>
+    JSON.stringify({ type, timestamp: '2026-01-01T00:00:00Z', sessionId: 's', message: { content } });
+  const text = `${line('user', 'hi')}\n${line('assistant', 'hello')}\n`;
+
   it('reports progress and drops sessions with nothing in them', async () => {
-    const line = (type: string, content: string) =>
-      JSON.stringify({ type, timestamp: '2026-01-01T00:00:00Z', sessionId: 's', message: { content } });
-    const text = `${line('user', 'hi')}\n${line('assistant', 'hello')}\n`;
     const groups = groupSessions([log(`p/${id(1)}.jsonl`, 10, 2, text), log(`p/${id(2)}.jsonl`, 10, 1, '')]).groups;
     const seen: { done: number; total: number }[] = [];
     const { traces } = await parseGroups(groups, (p) => seen.push(p));
@@ -64,11 +65,6 @@ describe('parseGroups', () => {
   });
 
   it('skips and counts a session that cannot be read, and still loads the rest', async () => {
-    const line = (type: string, content: string) =>
-      JSON.stringify({ type, timestamp: '2026-01-01T00:00:00Z', sessionId: 's', message: { content } });
-    const text = `${line('user', 'hi')}
-${line('assistant', 'hello')}
-`;
     const busy: PickedLog = { ...log(`p/${id(2)}.jsonl`, 10, 1), text: () => Promise.reject(new Error('NotReadableError')) };
     const groups = groupSessions([log(`p/${id(1)}.jsonl`, 10, 2, text), busy, log(`p/${id(3)}.jsonl`, 10, 0, text)]).groups;
     const seen: { done: number; total: number }[] = [];
@@ -79,11 +75,6 @@ ${line('assistant', 'hello')}
   });
 
   it('skips and counts a session whose sub-agent log cannot be read', async () => {
-    const line = (type: string, content: string) =>
-      JSON.stringify({ type, timestamp: '2026-01-01T00:00:00Z', sessionId: 's', message: { content } });
-    const text = `${line('user', 'hi')}
-${line('assistant', 'hello')}
-`;
     const busySub: PickedLog = { ...log(`p/${id(1)}/subagents/agent-a1.jsonl`), text: () => Promise.reject(new Error('gone')) };
     const groups = groupSessions([log(`p/${id(1)}.jsonl`, 10, 2, text), busySub, log(`p/${id(2)}.jsonl`, 10, 1, text)]).groups;
     const { traces, unreadable } = await parseGroups(groups);
