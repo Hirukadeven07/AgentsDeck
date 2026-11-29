@@ -1,0 +1,85 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { KeyValueStore } from '../connect/remember';
+import type { PickedLog } from './sources/pick';
+import { memoryStore, type TraceStore } from './store';
+import { trace } from './testing';
+import { createEvals, NONE_FOUND, type EvalsDeps, type Loader } from './useEvals';
+
+function memoryKv(): KeyValueStore {
+  const m = new Map<string, string>();
+  return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) };
+}
+
+const browserLike = (store: TraceStore): TraceStore => ({ ...store, kind: 'browser' });
+const file = (name: string): PickedLog => ({ webkitRelativePath: `projects/x/${name}`, size: 1, lastModified: 1, text: async () => '' });
+const done = (ts = [trace([{ kind: 'user' }, { kind: 'assistant' }], { id: 'real-1' })]): Loader => async () => ({ traces: ts, skipped: { tooBig: 0, overCap: 0 } });
+
+function model(over: Partial<EvalsDeps> = {}) {
+  return createEvals({ kv: memoryKv(), openStore: async () => browserLike(memoryStore()), load: done(), demo: async () => [], now: () => 1, ...over });
+}
+
+describe('createEvals', () => {
+  it('reads the picked files before the input is cleared', async () => {
+    // a FileList is emptied in place when its input's value is reset, which the page does right after the call
+    const list: PickedLog[] = [file('a.jsonl'), file('b.jsonl')];
+    const load = vi.fn(done());
+    const m = model({ load });
+    const connecting = m.connect(list);
+    list.length = 0;
+    await connecting;
+    expect(load.mock.calls[0][0]).toHaveLength(2);
+    expect(m.get().stored.map((t) => t.id)).toEqual(['real-1']);
+  });
+
+  it('builds a review queue from the connected sessions', async () => {
+    const m = model();
+    await m.connect([file('a.jsonl')]);
+    expect(m.get().evals.queue).toEqual(['real-1']);
+  });
+
+  it('stops remembering when saving the sessions fails', async () => {
+    const failing: TraceStore = { ...browserLike(memoryStore()), save: () => Promise.reject(new Error('quota')) };
+    const m = model({ openStore: async () => failing });
+    await m.start();
+    expect(m.get().remembered).toBe(true);
+    await m.connect([file('a.jsonl')]);
+    expect(m.get().remembered).toBe(false);
+    expect(m.get().error).toBeNull();
+  });
+
+  it('stops remembering on a memory store or without localStorage', async () => {
+    const mem = model({ openStore: async () => memoryStore() });
+    await mem.start();
+    expect(mem.get().remembered).toBe(false);
+    expect(model({ kv: null }).get().remembered).toBe(false);
+  });
+
+  it('says so when the folder has no sessions', async () => {
+    const m = model({ load: done([]) });
+    await m.connect([file('notes.txt')]);
+    expect(m.get().error).toBe(NONE_FOUND);
+    expect(m.get().progress).toBeNull();
+    expect(m.get().stored).toEqual([]);
+  });
+
+  it('forgets the sessions but keeps the reviews', async () => {
+    const kv = memoryKv();
+    const m = model({ kv });
+    await m.connect([file('a.jsonl')]);
+    m.review('real-1', { verdict: 'fail', note: 'wrong file', types: [], at: 1 });
+    await m.forget();
+    expect(m.get().stored).toEqual([]);
+    expect(m.get().evals.reviews['real-1']?.verdict).toBe('fail');
+    // and they come back after a reload
+    expect(model({ kv }).get().evals.reviews['real-1']?.note).toBe('wrong file');
+  });
+
+  it('shows the demo sessions only after the stored ones loaded', async () => {
+    const stored = browserLike(memoryStore());
+    await stored.save([trace([], { id: 'kept' })]);
+    const m = model({ openStore: async () => stored, demo: async () => [trace([], { id: 'demo' })] });
+    await m.start();
+    await Promise.resolve();
+    expect(m.traces().map((t) => t.id)).toEqual(['kept']);
+  });
+});

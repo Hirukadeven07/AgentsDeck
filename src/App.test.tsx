@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { memoryTree } from './connect/fileTree';
 import { scan } from './connect/scan';
@@ -20,5 +20,23 @@ describe('App wording', () => {
     expect(html).toContain('NOT LIVE YET');
     expect(html).toContain('Nothing is stored on a server');
     expect(html.toLowerCase()).not.toContain('mock');
+  });
+});
+
+describe('AI evals view', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('offers an AI evals tab in the demo', () => {
+    const html = renderToStaticMarkup(<App data={mockData} />);
+    expect(html).toContain('>AI evals<');
+  });
+
+  it('shows the evals element instead of the canvas on #evals', () => {
+    vi.stubGlobal('location', { hash: '#evals' });
+    const html = renderToStaticMarkup(<App data={mockData} evals={<p>EVALS</p>} />);
+    expect(html).toContain('EVALS');
+    expect(html).not.toContain('<canvas');
+    expect(html).toContain('See where your agents fail');
+    expect(html).toContain('Sessions are read and stored only in this browser. Nothing is uploaded.');
   });
 });

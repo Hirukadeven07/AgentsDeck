@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AgentsDeckData } from './data/types';
 import { Simulation } from './sim/simulation';
-import type { Hit, LayerId, OpenTarget, RenderState } from './render';
+import type { Hit, OpenTarget, RenderState, ViewId } from './render';
 import { AppContext, type Actions } from './components/actions';
 import { DetailWindow } from './components/DetailWindow';
 import { LayerToggle } from './components/LayerToggle';
@@ -11,31 +11,32 @@ import { Stage } from './components/Stage';
 import { useMediaQuery } from './lib/useMediaQuery';
 import { pageOfAgent, pageOfSkill, rackPages, rosterPages } from './render/paging';
 
-const LAYERS: [LayerId, string][] = [
+const LAYERS: [ViewId, string][] = [
   ['axon', 'Agent floor'],
   ['skills', 'Skills layer'],
   ['roster', 'Agent roster'],
+  ['evals', 'AI evals'],
 ];
 
-const isLayer = (v: string): v is LayerId => v === 'axon' || v === 'skills' || v === 'roster';
-const layerFromHash = (): LayerId => {
+const isView = (v: string): v is ViewId => v === 'axon' || v === 'skills' || v === 'roster' || v === 'evals';
+const layerFromHash = (): ViewId => {
   // no address outside a browser, such as in tests
   const h = typeof location === 'undefined' ? '' : location.hash.slice(1);
-  return isLayer(h) ? h : 'axon';
+  return isView(h) ? h : 'axon';
 };
 /** True when a key press belongs to a text field, so shortcuts stay out of the way. */
-const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+export const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 const sameTarget =(a: OpenTarget | null, b: OpenTarget) => !!a && a.type === b.type && a.id === b.id;
 
 /**
  * `project` is the connected project's name, or undefined for the demo team. `bar` sits beside the
  * layer toggle: the connect button, or the connected project.
  */
-export function App({ data, project, bar }: { data: AgentsDeckData; project?: string; bar?: ReactNode }) {
+export function App({ data, project, bar, evals }: { data: AgentsDeckData; project?: string; bar?: ReactNode; evals?: ReactNode }) {
   const sim = useMemo(() => new Simulation(data), [data]);
   // follows the OS setting live, so turning on Reduce motion takes effect without a reload
   const reduce = useMediaQuery('(prefers-reduced-motion: reduce)');
-  const [view, setViewState] = useState<LayerId>(layerFromHash);
+  const [view, setViewState] = useState<ViewId>(layerFromHash);
   const [sel, setSel] = useState(data.floorAgents[0]?.id ?? '');
   const [speed, setSpeed] = useState(1);
   const [open, setOpen] = useState<OpenTarget | null>(null);
@@ -67,7 +68,7 @@ export function App({ data, project, bar }: { data: AgentsDeckData; project?: st
     return () => clearInterval(id);
   }, []);
 
-  const setView = useCallback((v: LayerId) => {
+  const setView = useCallback((v: ViewId) => {
     setViewState(v);
     // on phones the bottom sheet covers the model, so switching layers closes it
     if (matchMedia('(max-width: 640px)').matches) setOpen(null);
@@ -89,7 +90,7 @@ export function App({ data, project, bar }: { data: AgentsDeckData; project?: st
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') return setOpen(null);
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
-      // 1, 2, 3 jump to the layers in toggle order
+      // 1, 2, 3, 4 jump to the layers in toggle order
       const layer = LAYERS[Number(e.key) - 1];
       if (layer) return setView(layer[0]);
       // Space pauses and resumes, unless a button or the window has focus (Space presses or scrolls those)
@@ -131,7 +132,11 @@ export function App({ data, project, bar }: { data: AgentsDeckData; project?: st
   return (
     <AppContext.Provider value={ctx}>
       <div className="wrap">
-        {project ? (
+        {view === 'evals' ? (
+          <header>
+            <h1>See where your agents fail</h1>
+          </header>
+        ) : project ? (
           <header>
             <h1>Your agents, as an office</h1>
             <p className="lede">
@@ -150,16 +155,22 @@ export function App({ data, project, bar }: { data: AgentsDeckData; project?: st
           {bar}
         </div>
 
-        <div className="stage">
-          <Stage view={view} stateRef={stateRef} speedRef={speedRef} onTap={onTap}>
-            <Pager page={shownPage} pages={pages} what={view === 'skills' ? 'Skill racks' : 'Agents'} onPage={setPage} />
-            {open && <DetailWindow open={open} tab={tab} onTab={setTab} />}
-          </Stage>
-          <SidePanel sel={sel} speed={speed} onSpeed={setSpeed} project={project} />
-        </div>
+        {view === 'evals' ? (
+          evals
+        ) : (
+          <div className="stage">
+            <Stage view={view} stateRef={stateRef} speedRef={speedRef} onTap={onTap}>
+              <Pager page={shownPage} pages={pages} what={view === 'skills' ? 'Skill racks' : 'Agents'} onPage={setPage} />
+              {open && <DetailWindow open={open} tab={tab} onTab={setTab} />}
+            </Stage>
+            <SidePanel sel={sel} speed={speed} onSpeed={setSpeed} project={project} />
+          </div>
+        )}
 
         <p className="foot">
-          {project
+          {view === 'evals'
+            ? 'Sessions are read and stored only in this browser. Nothing is uploaded.'
+            : project
             ? `Read from ${project} in this browser. Nothing is stored on a server; this browser keeps the project until you go back to the demo.`
             : 'All agents, tickets and skills are mock data from src/data/mock. Every layer reads one shared model, so it can be wired to a real event stream later.'}
         </p>

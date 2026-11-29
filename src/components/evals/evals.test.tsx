@@ -1,0 +1,151 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { mockTraces } from '../../data/mock/traces';
+import { CHECKS } from '../../evals/checks';
+import { projectMatches } from '../../evals/project';
+import { buildReport } from '../../evals/report';
+import { emptyEvals } from '../../evals/reviews';
+import { trace } from '../../evals/testing';
+import { queueOf, resultsOf, type EvalsApi } from '../../evals/useEvals';
+import { ConnectSessions } from './ConnectSessions';
+import { EvalsView } from './EvalsView';
+import { HotspotTable } from './HotspotTable';
+import { Overview } from './Overview';
+
+const results = resultsOf(mockTraces);
+const report = buildReport(mockTraces, results, emptyEvals);
+const noop = () => {};
+
+const overview = (quiet = 0) =>
+  renderToStaticMarkup(<Overview report={report} demo queueDone={0} queueSize={20} quiet={quiet} onCheck={noop} onReview={noop} />);
+
+const api = (over: Partial<EvalsApi> = {}): EvalsApi => ({
+  traces: mockTraces,
+  demo: true,
+  results,
+  evals: emptyEvals,
+  remembered: true,
+  progress: null,
+  skipped: null,
+  error: null,
+  connect: async () => {},
+  forget: async () => {},
+  review: noop,
+  addType: () => '',
+  newQueue: noop,
+  ...over,
+});
+
+const connect = (over: Partial<Parameters<typeof ConnectSessions>[0]> = {}) =>
+  renderToStaticMarkup(<ConnectSessions demo progress={null} skipped={null} error={null} onFiles={noop} onForget={noop} {...over} />);
+
+describe('Overview', () => {
+  it('shows demo data with both figures, every check and the hotspot table', () => {
+    const html = overview();
+    expect(html).toContain('Demo data');
+    expect(html).toContain('passed every process check');
+    expect(html).toContain('of reviewed sessions failed');
+    expect(html).toContain('Process checks');
+    for (const c of CHECKS) expect(html).toContain(c.name);
+    expect(html).toContain('<table');
+    expect(html).toContain('Where it breaks');
+  });
+
+  it('says when reviews stop finding new failure types', () => {
+    expect(overview(12)).toContain('Your last 12 failed reviews found no new failure type');
+    expect(overview(9)).not.toContain('found no new failure type');
+  });
+
+  it('avoids the words the glossary rules out', () => {
+    const text = overview().replace(/<[^>]+>/g, ' ').toLowerCase();
+    expect(text).not.toMatch(/\b(run|runs|span|dashboard)\b/);
+  });
+});
+
+describe('HotspotTable', () => {
+  it('shortens MCP tool names', () => {
+    const html = renderToStaticMarkup(<HotspotTable hotspot={{ rows: ['mcp__ccd_turn__wrap_up'], cols: ['Bash'], counts: [[3]] }} />);
+    expect(html).toContain('ccd_turn · wrap_up');
+    expect(html).not.toContain('mcp__');
+  });
+});
+
+describe('ConnectSessions', () => {
+  it('tells you where the session logs are and that they stay here', () => {
+    const html = connect();
+    expect(html).toContain('.claude');
+    expect(html).toContain('projects');
+    expect(html).toContain('Cmd+Shift+.');
+    expect(html).toContain('never uploaded');
+    expect(html).toContain('Session logs are on your computer, so connect them from there.');
+    expect(html).not.toContain('Forget sessions');
+  });
+
+  it('says what was skipped', () => {
+    expect(connect({ skipped: { tooBig: 1, overCap: 2 } })).toContain('1 file over 50 MB and 2 older sessions were skipped');
+  });
+
+  it('shows progress, errors and Forget sessions once connected', () => {
+    const html = connect({ demo: false, progress: { done: 120, total: 500 }, error: 'No sessions found.' });
+    expect(html).toContain('Reading 120 of 500 sessions…');
+    // screen readers get coarse steps, not every file
+    expect(html).toMatch(/aria-live="polite">Reading sessions, 20% done</);
+    expect(html).not.toMatch(/aria-live="polite">[^<]*Reading 120/);
+    expect(html).toContain('No sessions found.');
+    expect(html).toContain('Forget sessions');
+  });
+});
+
+describe('EvalsView', () => {
+  it('warns when this browser cannot remember sessions', () => {
+    // React escapes the apostrophe
+    const view = (a: EvalsApi) => renderToStaticMarkup(<EvalsView api={a} />).replaceAll('&#x27;', "'");
+    expect(view(api({ remembered: false }))).toContain("This browser won't remember these sessions");
+    expect(view(api())).not.toContain("won't remember");
+  });
+
+  it('counts sessions and projects and filters to the connected project', () => {
+    const html = renderToStaticMarkup(<EvalsView api={api()} project="acme/shop-web" />);
+    expect(html).toContain('20 sessions from 5 projects');
+    expect(html).toContain('All projects');
+    expect(html).toMatch(/<option value="shop-web" selected="">/);
+  });
+
+  it('waits while the stored and demo sessions load', () => {
+    const html = renderToStaticMarkup(<EvalsView api={api({ traces: [], results: new Map() })} />);
+    expect(html).toContain('Opening AI evals…');
+    expect(html).not.toContain('Demo data');
+  });
+
+  it('counts only the filtered project’s share of the review queue', () => {
+    const evals = { ...emptyEvals, queue: ['demo-01', 'demo-02', 'demo-03', 'gone'] };
+    expect(renderToStaticMarkup(<EvalsView api={api({ evals })} project="acme/shop-web" />)).toContain('0 of 1 session reviewed');
+    expect(renderToStaticMarkup(<EvalsView api={api({ evals })} />)).toContain('0 of 3 sessions reviewed');
+  });
+
+  it('shows all projects when the connected project has no sessions', () => {
+    const html = renderToStaticMarkup(<EvalsView api={api()} project="acme/elsewhere" />);
+    expect(html).toMatch(/<option value="" selected="">All projects/);
+  });
+});
+
+describe('projectMatches', () => {
+  it('matches on the last folder, ignoring case', () => {
+    expect(projectMatches('C:\\Projectss\\AgentDesk', 'Hirukadeven07/AgentDesk')).toBe(true);
+    expect(projectMatches('/home/a/shop', 'acme/shop-api')).toBe(false);
+    expect(projectMatches('/home/a/shop', 'C:\\work\\Shop')).toBe(true);
+  });
+});
+
+describe('useEvals helpers', () => {
+  it('checks every session against every check', () => {
+    expect(results.size).toBe(mockTraces.length);
+    expect(Object.keys(results.get(mockTraces[0].id)!)).toEqual(CHECKS.map((c) => c.id));
+  });
+
+  it('keeps only queued sessions that are loaded', () => {
+    const ts = [trace([], { id: 'a' }), trace([], { id: 'b' })];
+    expect(queueOf(['x', 'b', 'a'], ts)).toEqual(['b', 'a']);
+    expect(queueOf(['x'], ts)).toEqual([]);
+  });
+});
