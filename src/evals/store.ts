@@ -24,15 +24,18 @@ export function memoryStore(): TraceStore {
   };
 }
 
-/** Traces by id, with `fresh` winning over `old`, newest session first. */
+/** Traces by id, with `fresh` winning over `old`, newest session first (equal times by id). */
 export function mergeTraces(old: Trace[], fresh: Trace[]): Trace[] {
   const byId = new Map<string, Trace>();
   for (const t of [...old, ...fresh]) byId.set(t.id, t);
-  return [...byId.values()].sort((a, b) => b.endedAt - a.endedAt);
+  return [...byId.values()].sort((a, b) => b.endedAt - a.endedAt || a.id.localeCompare(b.id));
 }
 
 const DB = 'agentsdeck-evals';
 const STORE = 'traces';
+
+/** How long to wait for IndexedDB to open: some private modes never answer at all. */
+export const OPEN_TIMEOUT_MS = 2000;
 
 const wrap = <T>(req: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {
@@ -44,7 +47,7 @@ const done = (tx: IDBTransaction) =>
   new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error ?? new Error('transaction aborted'));
   });
 
 function openDb(): Promise<IDBDatabase> {
@@ -60,28 +63,51 @@ function openDb(): Promise<IDBDatabase> {
 function browserStore(db: IDBDatabase): TraceStore {
   return {
     kind: 'browser',
-    load: () => wrap<Trace[]>(db.transaction(STORE).objectStore(STORE).getAll()),
+    // async, so a closed connection rejects instead of throwing
+    load: async () => wrap<Trace[]>(db.transaction(STORE).objectStore(STORE).getAll()),
     async save(traces) {
       const tx = db.transaction(STORE, 'readwrite');
-      const os = tx.objectStore(STORE);
-      os.clear();
-      traces.forEach((t) => os.put(t));
-      await done(tx);
+      const finished = done(tx);
+      try {
+        const os = tx.objectStore(STORE);
+        os.clear();
+        traces.forEach((t) => os.put(t));
+      } catch (e) {
+        // a trace that cannot be cloned must not leave a partial save behind
+        finished.catch(() => {});
+        tx.abort();
+        throw e;
+      }
+      await finished;
     },
     async clear() {
       const tx = db.transaction(STORE, 'readwrite');
+      const finished = done(tx);
       tx.objectStore(STORE).clear();
-      await done(tx);
+      await finished;
     },
   };
 }
 
-/** The IndexedDB store, or an in-memory one when IndexedDB is missing or fails to open. */
+/** The IndexedDB store, or an in-memory one when IndexedDB is missing, fails to open or does not answer in time. */
 export async function openStore(): Promise<TraceStore> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     if (typeof indexedDB === 'undefined') return memoryStore();
-    return browserStore(await openDb());
+    const opening = openDb();
+    const timedOut = new Promise<'timeout'>((resolve) => {
+      timer = setTimeout(() => resolve('timeout'), OPEN_TIMEOUT_MS);
+    });
+    const won = await Promise.race([opening, timedOut]);
+    if (won === 'timeout') {
+      // if it opens after all, nobody will use it: close it
+      opening.then((db) => db.close(), () => {});
+      return memoryStore();
+    }
+    return browserStore(won);
   } catch {
     return memoryStore();
+  } finally {
+    clearTimeout(timer);
   }
 }

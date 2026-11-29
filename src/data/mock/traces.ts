@@ -23,7 +23,7 @@ function tool(name: string, input: object, result: string, o: { error?: boolean;
   ];
 }
 
-/** A sub-agent run: the Task call, what the sub-agent did, then the Task result. */
+/** A sub-agent's steps: the Task call, what the sub-agent did, then the Task result. */
 function task(description: string, agent: string, inner: Part[], result: string): Part[] {
   const sub = inner.map((p) => ({ ...p, agent }));
   return [
@@ -56,7 +56,7 @@ function session(s: Spec, ...parts: Part[][]): Trace {
     project: s.project,
     title: s.title,
     branch: s.branch ?? 'main',
-    model: 'claude-sonnet-4-5',
+    model: 'claude-sonnet-5-5',
     startedAt: start,
     endedAt: start + Math.max(0, steps.length - 1) * 7000,
     agents: s.agents ?? [],
@@ -72,7 +72,7 @@ const grep = (pattern: string, out: string) => tool('Grep', { pattern, path: 'sr
 const SHOP = '/home/dev/shop-web';
 const DOCS = '/home/dev/docs-site';
 const BILL = '/home/dev/billing-api';
-const ADMIN = '/home/dev/admin-dashboard';
+const ADMIN = '/home/dev/admin-console';
 const INFRA = '/home/dev/infra-scripts';
 
 export const mockTraces: Trace[] = [
@@ -148,7 +148,7 @@ export const mockTraces: Trace[] = [
     edit(`${BILL}/src/hooks/deliver.ts`, 'await retry(() => sendWebhook(evt))', 'await sendWebhook(evt)'),
     bash('npm test -- hooks', 'PASS 12 tests'),
     reply('Retries were stacked in two places. I removed the outer one, and the hook tests pass.')),
-  session({ id: 'demo-11', project: 'admin-dashboard', title: 'Rename the Users table column "Seen" to "Last active"', daysAgo: 3, hour: 10 },
+  session({ id: 'demo-11', project: 'admin-console', title: 'Rename the Users table column "Seen" to "Last active"', daysAgo: 3, hour: 10 },
     user('Rename the "Seen" column in the Users table to "Last active".'),
     grep('Seen', 'src/users/columns.tsx:19: header: "Seen"'),
     edit(`${ADMIN}/src/users/columns.tsx`, 'header: "Seen"', 'header: "Last active"'),
@@ -164,7 +164,7 @@ export const mockTraces: Trace[] = [
     edit(`${SHOP}/src/product/Page.tsx`, '<Price />', '<Price /><Stock />'),
     bash('npm test -- product', 'PASS 8 tests'),
     reply('The page now shows a low-stock note under the price when 5 or fewer are left.')),
-  // tool-error only: a failing test run, then fixed
+  // tool-error only: a failing test, then fixed
   session({ id: 'demo-13', project: 'billing-api', title: 'Support EUR in the currency formatter', daysAgo: 9, hour: 15 },
     user('Add EUR to the currency formatter.'),
     edit(`${BILL}/src/money/format.ts`, "USD: '$'", "USD: '$', EUR: 'EUR'"),
@@ -196,7 +196,7 @@ export const mockTraces: Trace[] = [
     bash('npm test -- upload', 'PASS 5 tests'),
     reply('The fixture file was missing from the repo. I added it and the test passes.')),
   // retry-loop without errors: identical searches
-  session({ id: 'demo-17', project: 'admin-dashboard', title: 'Where is the session timeout set?', daysAgo: 2, hour: 11 },
+  session({ id: 'demo-17', project: 'admin-console', title: 'Where is the session timeout set?', daysAgo: 2, hour: 11 },
     user('Where is the session timeout configured?'),
     grep('sessionTimeout', 'No matches'),
     grep('sessionTimeout', 'No matches'),
