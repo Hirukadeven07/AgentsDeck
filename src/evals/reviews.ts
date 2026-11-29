@@ -79,6 +79,11 @@ export function setReview(s: EvalsState, traceId: string, r: Review): EvalsState
   return { ...s, reviews: { ...s.reviews, [traceId]: r } };
 }
 
+/** A review with this verdict. Only a new verdict stamps the time: pressing the same one again keeps when it was first judged. */
+export function verdictReview(prev: Review | undefined, verdict: Verdict, note: string, types: string[], now: number): Review {
+  return { verdict, note, types, at: prev?.verdict === verdict ? prev.at : now };
+}
+
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'type';
 
 /** A blank name adds nothing: the state comes back unchanged with id ''. */

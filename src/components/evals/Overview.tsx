@@ -1,6 +1,8 @@
 import type { CheckId } from '../../evals/checks';
 import type { Report } from '../../evals/report';
+import type { EvalsState } from '../../evals/reviews';
 import { HotspotTable } from './HotspotTable';
+import { ReviewFiles } from './ReviewFiles';
 
 /** Quiet streak at which the saturation hint shows. */
 const SATURATED = 10;
@@ -15,12 +17,15 @@ interface Props {
   queueSize: number;
   /** How many of the latest failed reviews found no new failure type. */
   quiet: number;
+  /** The reviews, for Export reviews. */
+  evals: EvalsState;
   onCheck(id: CheckId): void;
   onReview(): void;
+  onImport(s: EvalsState): void;
 }
 
 /** The evals overview: the two figures, process checks, failure types, the hotspot table and the review queue. */
-export function Overview({ report, demo, queueDone, queueSize, quiet, onCheck, onReview }: Props) {
+export function Overview({ report, demo, queueDone, queueSize, quiet, evals, onCheck, onReview, onImport }: Props) {
   const passing = Math.round(report.passAll * report.traces);
   const failRate = report.reviewed ? report.reviewFailed / report.reviewed : null;
   return (
@@ -94,6 +99,7 @@ export function Overview({ report, demo, queueDone, queueSize, quiet, onCheck, o
             <button type="button" className="evals-go" onClick={onReview} disabled={!queueSize}>
               Start reviewing
             </button>
+            <ReviewFiles evals={evals} onImport={onImport} />
           </section>
         </div>
 

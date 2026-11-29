@@ -8,6 +8,7 @@ import { LayerToggle } from './components/LayerToggle';
 import { Pager } from './components/Pager';
 import { SidePanel } from './components/SidePanel';
 import { Stage } from './components/Stage';
+import { shortcutBlocked } from './lib/keys';
 import { useMediaQuery } from './lib/useMediaQuery';
 import { pageOfAgent, pageOfSkill, rackPages, rosterPages } from './render/paging';
 
@@ -24,8 +25,8 @@ const layerFromHash = (): ViewId => {
   const h = typeof location === 'undefined' ? '' : location.hash.slice(1);
   return isView(h) ? h : 'axon';
 };
-/** True when a key press belongs to a text field, so shortcuts stay out of the way. */
-export const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+// shared with the review keys of the AI evals tab
+export { isTyping } from './lib/keys';
 const sameTarget =(a: OpenTarget | null, b: OpenTarget) => !!a && a.type === b.type && a.id === b.id;
 
 /**
@@ -89,7 +90,8 @@ export function App({ data, project, bar, evals }: { data: AgentsDeckData; proje
     const onHash = () => setViewState(layerFromHash());
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') return setOpen(null);
-      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+      // also once the review keys took the press: 1 and 2 mean Pass and Fail there, not a layer
+      if (shortcutBlocked(e)) return;
       // 1, 2, 3, 4 jump to the layers in toggle order
       const layer = LAYERS[Number(e.key) - 1];
       if (layer) return setView(layer[0]);

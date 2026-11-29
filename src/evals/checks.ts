@@ -26,13 +26,13 @@ const fail = (step: number, why: string): CheckResult => ({ pass: false, step, w
 /** A main-agent tool error that is not the user saying no (that is `rejected`). */
 function toolError(t: Trace): CheckResult {
   const s = t.steps.find((x) => x.kind === 'tool_result' && x.agent === 'main' && x.isError && !isRejection(x));
-  return s ? fail(s.i, `${label(s)} failed at step ${s.i}.`) : pass('No tool call failed.');
+  return s ? fail(s.i, `${label(s)} failed at step ${s.i + 1}.`) : pass('No tool call failed.');
 }
 
 function rejected(t: Trace): CheckResult {
   const s = t.steps.find(isRejection);
   if (!s) return pass('You did not reject or interrupt anything.');
-  return fail(s.i, s.kind === 'user' ? `You interrupted the agent at step ${s.i}.` : `You rejected ${label(s)} at step ${s.i}.`);
+  return fail(s.i, s.kind === 'user' ? `You interrupted the agent at step ${s.i + 1}.` : `You rejected ${label(s)} at step ${s.i + 1}.`);
 }
 
 /** Same tool, three times in a row, after a failure or with identical input. */
@@ -55,7 +55,7 @@ function retryLoop(t: Trace): CheckResult {
     }
   }
   return first
-    ? fail(first.step, `${first.tool ?? 'A tool'} was retried the same way 3 times by step ${first.step}.`)
+    ? fail(first.step, `${first.tool ?? 'A tool'} was retried the same way 3 times by step ${first.step + 1}.`)
     : pass('No tool was retried in a loop.');
 }
 
@@ -70,7 +70,7 @@ function unfinished(t: Trace): CheckResult {
 
 function subagentFailed(t: Trace): CheckResult {
   const s = t.steps.find((x) => x.kind === 'tool_result' && x.agent !== 'main' && x.isError);
-  return s ? fail(s.i, `Sub-agent ${s.agent} hit an error at step ${s.i}.`) : pass('No sub-agent hit an error.');
+  return s ? fail(s.i, `Sub-agent ${s.agent} hit an error at step ${s.i + 1}.`) : pass('No sub-agent hit an error.');
 }
 
 export const CHECKS: Check[] = [

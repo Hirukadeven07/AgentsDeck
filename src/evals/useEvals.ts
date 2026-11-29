@@ -35,6 +35,8 @@ export interface EvalsApi {
   review(traceId: string, r: Review): void;
   addType(name: string): string;
   newQueue(): void;
+  /** Replaces every review, failure type and the queue with an imported export. */
+  importReviews(state: EvalsState): void;
 }
 
 export function resultsOf(traces: Trace[]): Map<string, CheckResults> {
@@ -45,6 +47,11 @@ export function resultsOf(traces: Trace[]): Map<string, CheckResults> {
 export function queueOf(queue: string[], traces: Trace[]): string[] {
   const loaded = new Set(traces.map((t) => t.id));
   return queue.filter((id) => loaded.has(id));
+}
+
+/** Where a review sitting starts: the first queued session nobody has reviewed, else the first deferred one, else the first. */
+export function firstToReview(queue: string[], reviews: Record<string, Review>): string | undefined {
+  return queue.find((id) => !reviews[id]) ?? queue.find((id) => reviews[id].verdict === 'defer') ?? queue[0];
 }
 
 export const NONE_FOUND = 'No Claude Code sessions in that folder. Pick the projects folder inside .claude.';
@@ -165,6 +172,8 @@ export function createEvals(deps: EvalsDeps) {
       const ts = traces();
       commit({ ...s.evals, queue: buildQueue(ts, results(ts), deps.now()) });
     },
+
+    importReviews: (state: EvalsState) => commit(state),
   };
 }
 
@@ -196,5 +205,6 @@ export function useEvals(): EvalsApi {
     review: model.review,
     addType: model.addType,
     newQueue: model.newQueue,
+    importReviews: model.importReviews,
   };
 }

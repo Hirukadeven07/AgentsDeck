@@ -17,7 +17,7 @@ const report = buildReport(mockTraces, results, emptyEvals);
 const noop = () => {};
 
 const overview = (quiet = 0) =>
-  renderToStaticMarkup(<Overview report={report} demo queueDone={0} queueSize={20} quiet={quiet} onCheck={noop} onReview={noop} />);
+  renderToStaticMarkup(<Overview report={report} demo queueDone={0} queueSize={20} quiet={quiet} evals={emptyEvals} onCheck={noop} onReview={noop} onImport={noop} />);
 
 const api = (over: Partial<EvalsApi> = {}): EvalsApi => ({
   traces: mockTraces,
@@ -33,6 +33,7 @@ const api = (over: Partial<EvalsApi> = {}): EvalsApi => ({
   review: noop,
   addType: () => '',
   newQueue: noop,
+  importReviews: noop,
   ...over,
 });
 
