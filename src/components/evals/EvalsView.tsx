@@ -7,9 +7,11 @@ import { queueOf, type EvalsApi } from '../../evals/useEvals';
 import type { Trace } from '../../evals/types';
 import { ConnectSessions } from './ConnectSessions';
 import { Overview } from './Overview';
+import { TraceList } from './TraceList';
+import { TraceView } from './TraceView';
 
-/** Which screen of the tab is showing. Task 10 adds the trace itself. */
-type Screen = { kind: 'overview' } | { kind: 'list'; check: CheckId } | { kind: 'queue' };
+/** Which screen of the tab is showing. A trace remembers the screen it was opened from, so Back returns there. Kept in state only, never in the URL. */
+type Screen = { kind: 'overview' } | { kind: 'list'; check: CheckId } | { kind: 'queue' } | { kind: 'trace'; id: string; from: Screen };
 
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
@@ -38,11 +40,13 @@ export function EvalsView({ api, project }: { api: EvalsApi; project?: string })
   // the stored and demo sessions are still loading
   if (api.demo && !api.traces.length && !api.error) return <p className="evals-wait">Opening AI evals…</p>;
 
+  const toOverview = () => setScreen({ kind: 'overview' });
   const back = (
-    <button type="button" className="evals-quiet" onClick={() => setScreen({ kind: 'overview' })}>
+    <button type="button" className="evals-quiet" onClick={toOverview}>
       Back to overview
     </button>
   );
+  const open = (from: Screen) => (id: string) => setScreen({ kind: 'trace', id, from });
 
   return (
     <div className="evals">
@@ -85,31 +89,45 @@ export function EvalsView({ api, project }: { api: EvalsApi; project?: string })
         <Sessions
           title={`Failed: ${CHECKS.find((c) => c.id === screen.check)?.name}`}
           traces={shown.filter((t) => api.results.get(t.id)?.[screen.check].pass === false)}
+          api={api}
+          onOpen={open(screen)}
           back={back}
         />
+      ) : screen.kind === 'queue' ? (
+        <Sessions title="Review queue" traces={queue.flatMap((id) => shown.filter((t) => t.id === id))} api={api} onOpen={open(screen)} back={back} />
       ) : (
-        <Sessions title="Review queue" traces={queue.flatMap((id) => shown.filter((t) => t.id === id))} back={back} />
+        <TraceScreen api={api} id={screen.id} onBack={() => setScreen(screen.from)} />
       )}
     </div>
   );
 }
 
-/** A plain list of sessions; Task 10 turns it into the trace list. */
-function Sessions({ title, traces, back }: { title: string; traces: Trace[]; back: ReactNode }) {
+/** A titled list of sessions with a way back. */
+function Sessions({ title, traces, api, onOpen, back }: { title: string; traces: Trace[]; api: EvalsApi; onOpen(id: string): void; back: ReactNode }) {
   return (
     <section className="evals-card">
       <div className="evals-list-head">
         <h2>{title}</h2>
         {back}
       </div>
-      <ol className="evals-list">
-        {traces.map((t) => (
-          <li key={t.id}>
-            <span>{t.title}</span>
-            <small>{projectName(t.project)}</small>
-          </li>
-        ))}
-      </ol>
+      <TraceList traces={traces} results={api.results} reviews={api.evals.reviews} onOpen={onOpen} />
+    </section>
+  );
+}
+
+/** One session opened from a list; Back goes to that list. */
+function TraceScreen({ api, id, onBack }: { api: EvalsApi; id: string; onBack(): void }) {
+  const t = api.traces.find((x) => x.id === id);
+  const results = api.results.get(id);
+  return (
+    <section className="evals-card">
+      <div className="evals-list-head">
+        <h2>{t?.title ?? 'Session not found'}</h2>
+        <button type="button" className="evals-quiet" onClick={onBack}>
+          Back to list
+        </button>
+      </div>
+      {t && results ? <TraceView trace={t} results={results} /> : <p className="evals-note">This session is no longer here.</p>}
     </section>
   );
 }

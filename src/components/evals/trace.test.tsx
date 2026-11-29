@@ -1,0 +1,105 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { CHECKS, type CheckResults } from '../../evals/checks';
+import type { Review } from '../../evals/reviews';
+import { trace } from '../../evals/testing';
+import { TraceList } from './TraceList';
+import { TraceView } from './TraceView';
+
+const noop = () => {};
+const pass = Object.fromEntries(CHECKS.map((c) => [c.id, { pass: true, why: '' }])) as CheckResults;
+const failing = (n: number, step = 1): CheckResults => {
+  const r = { ...pass };
+  CHECKS.slice(0, n).forEach((c) => {
+    r[c.id] = { pass: false, step, why: 'It failed.' };
+  });
+  return r;
+};
+const review = (verdict: Review['verdict']): Review => ({ verdict, note: '', types: [], at: 0 });
+
+const list = (results: Record<string, CheckResults>, reviews: Record<string, Review> = {}) => {
+  const a = trace([{ kind: 'user', text: 'hi' }], { id: 'a', title: 'Fix login', project: 'C:\\Work\\shop' });
+  const b = trace([{ kind: 'user', text: 'hi' }], { id: 'b', title: 'Add search', project: '/home/me/blog' });
+  return renderToStaticMarkup(<TraceList traces={[a, b]} results={new Map(Object.entries(results))} reviews={reviews} onOpen={noop} />);
+};
+
+describe('TraceList', () => {
+  it('shows title, project, process badge and review badge', () => {
+    const html = list({ a: failing(2), b: pass }, { a: review('fail') });
+    expect(html).toContain('Fix login');
+    expect(html).toContain('shop');
+    expect(html).not.toContain('Work');
+    expect(html).toContain('Failed 2 checks');
+    expect(html).toContain('Passed checks');
+    expect(html).toContain('Reviewed: fail');
+    expect(html).toContain('Not reviewed');
+  });
+
+  it('uses the singular for one failed check and names defer reviews', () => {
+    const html = list({ a: failing(1), b: pass }, { b: review('defer') });
+    expect(html).toContain('Failed 1 check<');
+    expect(html).toContain('Reviewed: defer');
+  });
+});
+
+describe('TraceView', () => {
+  const t = trace(
+    [
+      { kind: 'user', text: 'Please fix the build' },
+      { kind: 'assistant', text: 'Looking at it now, here is a long reply that must stay whole.' },
+      { kind: 'tool_call', tool: 'mcp__ccd_turn__wrap_up', callId: 'c1', text: '{"cmd":"npm test"}' },
+      { kind: 'tool_result', tool: 'mcp__ccd_turn__wrap_up', callId: 'c1', text: 'FAILED output here', isError: true },
+      { kind: 'tool_call', tool: 'Task', agent: 'sub1', callId: 'c2', text: '{"x":1}' },
+    ],
+    { agents: [{ id: 'sub1', type: 'Explore' }] },
+  );
+  const results = failing(1, 3);
+  const html = renderToStaticMarkup(<TraceView trace={t} results={results} />);
+
+  it('renders user and assistant text in full', () => {
+    expect(html).toContain('Please fix the build');
+    expect(html).toContain('Looking at it now, here is a long reply that must stay whole.');
+  });
+
+  it('shows a tool call as one line with its text inside a closed details', () => {
+    expect(html).toContain('ccd_turn · wrap_up');
+    expect(html).not.toContain('mcp__');
+    expect(html).toMatch(/<details>[\s\S]*FAILED output here/);
+    expect(html).not.toContain('<details open');
+  });
+
+  it('marks the first failing step and errored results', () => {
+    expect(html.match(/is-first-failure/g)).toHaveLength(1);
+    expect(html).toMatch(/is-first-failure[^>]*id="step-3"|id="step-3"[^>]*is-first-failure/);
+    expect(html).toContain('is-error');
+  });
+
+  it('labels sub-agent steps with their type', () => {
+    expect(html).toContain('Explore');
+  });
+
+  it('lists the failed check names and renders the review slot', () => {
+    expect(html).toContain(CHECKS[0].name);
+    const withSlot = renderToStaticMarkup(
+      <TraceView trace={t} results={results}>
+        <p>SLOT</p>
+      </TraceView>,
+    );
+    expect(withSlot).toContain('SLOT');
+  });
+
+  it('collapses long runs of tool steps but keeps the failing one visible', () => {
+    const tools = Array.from({ length: 20 }, (_, i) => ({ kind: 'tool_call' as const, tool: 'Bash', text: `cmd ${i}` }));
+    const long = trace([{ kind: 'user', text: 'go' }, ...tools, { kind: 'assistant', text: 'done' }]);
+    const collapsed = renderToStaticMarkup(<TraceView trace={long} results={pass} />);
+    expect(collapsed).toContain('Show 20 tool steps');
+    const open = renderToStaticMarkup(<TraceView trace={long} results={failing(1, 5)} />);
+    expect(open).not.toContain('Show 20 tool steps');
+    expect(open).toContain('is-first-failure');
+  });
+
+  it('avoids the words the glossary rules out', () => {
+    const text = html.replace(/<[^>]+>/g, ' ').toLowerCase();
+    expect(text).not.toMatch(/\b(run|runs|span|dashboard)\b/);
+  });
+});

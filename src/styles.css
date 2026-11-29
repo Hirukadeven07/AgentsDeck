@@ -270,3 +270,27 @@ button.chip { cursor: pointer; }
   .evals-figures { grid-template-columns: minmax(0, 1fr); }
   .evals-phone { display: block; }
 }
+.evals-traces { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.evals-traces button { appearance: none; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; text-align: left; border: 1px solid transparent; border-radius: 8px; background: transparent; padding: 8px; cursor: pointer; font-size: 14px; }
+.evals-traces small { font: 500 12px var(--f-mono); color: var(--muted); }
+.evals-badges { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.evals-badge { font: 500 11px/1 var(--f-mono); border: 1px solid var(--line); border-radius: 999px; padding: 4px 8px; }
+.evals-badge.is-bad { border-color: var(--ink); }
+.evals-trace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 280px); gap: 14px; align-items: start; }
+.evals-side { display: grid; gap: 14px; min-width: 0; }
+.evals-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; min-width: 0; }
+.evals-step { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px; min-width: 0; scroll-margin-top: 80px; }
+.evals-step p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.evals-step.is-user { background: var(--bg); }
+.evals-step.is-sub { margin-left: 20px; border-style: dashed; }
+.evals-step.is-error { border-color: #ecc7c1; background: #fbeeec; }
+.evals-step.is-first-failure { border: 2px solid var(--ink); }
+.evals-step summary { cursor: pointer; overflow-wrap: anywhere; }
+.evals-step pre { margin: 6px 0 0; font: 400 12px var(--f-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
+.evals-who, .evals-agent { display: inline-block; margin-right: 6px; }
+.evals-fold { list-style: none; }
+.evals-fold > details > summary { cursor: pointer; font-size: 13px; color: var(--muted); padding: 6px 2px; }
+.evals-fold .evals-steps { margin-top: 6px; }
+.evals-failed { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 13px; }
+.evals-failed li { display: grid; gap: 2px; }
+@media (max-width: 920px) { .evals-trace { grid-template-columns: minmax(0, 1fr); } }
