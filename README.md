@@ -52,7 +52,7 @@ Once connected:
 
 ## What you'll see
 
-The toggle at the top switches between three layers:
+The toggle at the top switches between three layers, and the AI evals tab (see below):
 
 - **Agent floor**: the office seen from above at an angle, with the roof off. Agents walk the corridor to whichever station their next tool call needs.
 - **Skills layer**: the level below, with two rooms of GPU racks, one skill per rack. Stateless skills are on the left, stateful skills (they keep memory between calls) are on the right. A rack lights up while an agent uses it.
@@ -69,14 +69,35 @@ The toggle at the top switches between three layers:
 
 | Key | What it does |
 | --- | --- |
-| `1` `2` `3` | Switch to the agent floor, skills layer or agent roster |
+| `1` `2` `3` `4` | Switch to the agent floor, skills layer, agent roster or AI evals |
 | `Space` | Pause, or resume at the speed you had before |
 | `Esc` | Close the detail window |
 | `←` `→` `Home` `End` | Move between the detail window's tabs |
 
+## AI evals
+
+The **AI evals** tab (`#evals`, or key `4`) shows where your agents fail. It reads the session logs Claude Code already writes on your computer. Each session is a **trace**: its messages, tool calls and tool results, in order.
+
+It opens on demo sessions, so you can see how it works. Choose **Connect sessions** to replace them with your own.
+
+**Pick the folder.** Choose your Claude Code projects folder, `~/.claude/projects`. On Windows that is `C:\Users\<you>\.claude\projects`. On macOS the picker hides `.claude`, so press `Cmd + Shift + .` to show hidden folders. AgentsDeck keeps the newest 500 sessions and skips any log file over 50 MB. Pick the folder again to see newer sessions.
+
+**What it shows:**
+
+- **Two figures.** How many sessions passed every process check, and how many of the sessions you reviewed failed.
+- **Five process checks.** Each is a code rule that passes or fails a session, and points to the first step that failed. They are *A tool call failed*, *You rejected or stopped it*, *Retried the same thing 3+ times*, *Ended without a final reply* and *A sub-agent hit an error*.
+- **Where it breaks.** A table of the last good step against the step where the first failure happened.
+- **A review queue** of up to 100 sessions: the ones that failed a check, the longest ones, and a random few, so failures the checks don't describe still turn up. Open one to read it step by step, then mark it pass or fail and add a note. Sessions that failed in the same way can be grouped into **failure types**.
+
+While you review: `1` is pass, `2` is fail, `D` defers, `N` and `P` move to the next and previous session, and `?` lists the keys.
+
+**What is stored, and where.** The logs are read in your browser, in a Web Worker, and nothing is uploaded. Each session is trimmed and kept in this browser's IndexedDB (`agentsdeck-evals`). Your reviews are kept in this browser's `localStorage` (`agentsdeck:evals`). **Forget sessions** clears the sessions. **Export reviews** saves your reviews to a file, and **Import reviews** loads them back, to back them up or move them to another browser.
+
 ## Coming later
 
-- **Live activity:** your agents walking the floor as they really work, from each tool call they make.
+- **Live activity:** your agents walking the floor as they really work, from each tool call they make, and new sessions in AI evals without picking the folder again. A small helper on your computer would send them in the same `Trace` shape the tab already reads.
+- **Other platforms' session logs**, such as Codex, in AI evals.
+- **An AI judge** for the failures the process checks can't describe.
 - **Private repositories**, and agents in your home folder without picking it.
 
 ---

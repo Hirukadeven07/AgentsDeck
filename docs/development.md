@@ -117,6 +117,41 @@ Everything in `src/connect/` is plain TypeScript with no React, and the connect 
 
 An adapter never throws. A file it can't use becomes a warning, which the strip at the top shows to the user.
 
+## How the AI evals tab works
+
+The words below are defined in [GLOSSARY.md](../GLOSSARY.md), and the design is in [ADR 0002](adr/0002-ai-evals-from-local-session-logs.md).
+
+```
+trace source ──▶ Trace ──▶ checks ──▶ report and review queue ──▶ UI
+```
+
+```
+src/evals/
+  types.ts            Trace and Step: the one shape every source produces
+  sources/pick.ts     Finds session logs in a picked folder by path and size: newest 500, files over 50 MB skipped
+  sources/claudeCode.ts, parse.worker.ts, load.ts   Parse Claude Code logs into Trace, in a Web Worker
+  store.ts            Keeps trimmed Traces in IndexedDB (agentsdeck-evals)
+  checks.ts           CHECKS: the process checks
+  report.ts           Pass-all rate, per-check counts, the Hotspot table, failure types
+  sample.ts           The review queue: failing, longest, then random, up to 100
+  reviews.ts          Reviews and failure types in localStorage (agentsdeck:evals), export and import
+  hotkeys.ts          The review keys
+  useEvals.ts         The hook the tab reads
+  testing.ts          trace(): builds a Trace for tests
+src/components/evals/ The tab's screens
+src/data/mock/traces.ts  The demo sessions
+```
+
+### Adding a check
+
+1. **Write it.** Add an entry to `CHECKS` in `src/evals/checks.ts`, and its id to `CheckId`. `run(t)` takes one Trace and returns `{ pass, why }`, plus the index of the first failing step when it fails.
+2. **Test it.** Write tests in `src/evals/checks.test.ts`. Build traces with `trace()` from `src/evals/testing.ts`.
+3. **Show it in the demo.** Make at least one demo trace in `src/data/mock/traces.ts` fail it, so the tab has something to show before anyone connects their logs.
+
+### Where live data or another platform would plug in
+
+`Trace` in `src/evals/types.ts` is the seam. The checks, report and screens only read a `Trace`, so none of them care where one came from. A later local helper that sends sessions as they happen, or a reader for another platform's session logs such as Codex, only has to produce `Trace` and `Step` values. Nothing after that point changes.
+
 ### Live activity next
 
 Today `src/sim/simulation.ts` replays the demo team's scripted steps, and a connected project's agents wait on the roster. The next step is to drive the same agent state from real events, such as one event per tool call.
