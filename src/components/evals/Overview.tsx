@@ -3,6 +3,7 @@ import type { Report } from '../../evals/report';
 import type { EvalsState } from '../../evals/reviews';
 import { HotspotTable } from './HotspotTable';
 import { ReviewFiles } from './ReviewFiles';
+import { screenHead } from './screen';
 
 /** Quiet streak at which the saturation hint shows. */
 const SATURATED = 10;
@@ -54,7 +55,9 @@ export function Overview({ report, demo, queueDone, queueSize, quiet, evals, onC
       <div className="evals-cols">
         <div className="evals-col">
           <section className="evals-card">
-            <h2 className="p-h">Process checks</h2>
+            <h2 className="p-h" {...screenHead}>
+              Process checks
+            </h2>
             <ul className="evals-checks">
               {report.perCheck.map((c) => (
                 <li key={c.id}>

@@ -94,6 +94,11 @@ describe('ReviewPanel', () => {
 });
 
 describe('TraceScreen', () => {
+  it('has a heading that takes focus when you move to it', () => {
+    const html = renderToStaticMarkup(<TraceScreen api={api()} id={mockTraces[0].id} ids={[]} backLabel="Back to list" onBack={noop} onOpen={noop} />);
+    expect(html).toMatch(/<h2 tabindex="-1" data-screen-head="">/);
+  });
+
   it('opens a session with the review panel, counted within its list', () => {
     const ids = mockTraces.slice(0, 3).map((t) => t.id);
     const evals = setReview(emptyEvals, ids[0], rev('pass'));

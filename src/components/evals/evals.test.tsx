@@ -11,6 +11,7 @@ import { ConnectSessions, skippedText } from './ConnectSessions';
 import { EvalsView } from './EvalsView';
 import { HotspotTable } from './HotspotTable';
 import { Overview } from './Overview';
+import { enterScreen, SCREEN_HEAD } from './screen';
 
 const results = resultsOf(mockTraces);
 const report = buildReport(mockTraces, results, emptyEvals);
@@ -145,6 +146,23 @@ describe('EvalsView', () => {
   it('shows all projects when the connected project has no sessions', () => {
     const html = renderToStaticMarkup(<EvalsView api={api()} project="acme/elsewhere" />);
     expect(html).toMatch(/<option value="" selected="">All projects/);
+  });
+});
+
+describe('screen changes', () => {
+  it('scrolls to the new screen and moves focus to its heading without scrolling again', () => {
+    const calls: string[] = [];
+    const head = { focus: (o?: FocusOptions) => calls.push(`focus ${JSON.stringify(o)}`) };
+    const target = { scrollIntoView: (o?: ScrollIntoViewOptions) => void calls.push(`scroll ${JSON.stringify(o)}`) };
+    const screen = { querySelector: (q: string) => (q === `[${SCREEN_HEAD}]` ? head : null) } as unknown as HTMLElement;
+    enterScreen(target as unknown as HTMLElement, screen);
+    expect(calls).toEqual(['scroll {"block":"start"}', 'focus {"preventScroll":true}']);
+  });
+
+  it('gives every screen a heading that can take focus', () => {
+    const head = new RegExp(`<h2[^>]*tabindex="-1"[^>]*${SCREEN_HEAD}|<h2[^>]*${SCREEN_HEAD}[^>]*tabindex="-1"`);
+    expect(renderToStaticMarkup(<EvalsView api={api()} />)).toMatch(head);
+    expect(overview()).toMatch(head);
   });
 });
 

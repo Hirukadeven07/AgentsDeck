@@ -8,6 +8,7 @@ import type { Trace } from '../../evals/types';
 import { ConnectSessions } from './ConnectSessions';
 import { Overview } from './Overview';
 import { ReviewPanel } from './ReviewPanel';
+import { enterScreen, screenHead } from './screen';
 import { TraceList } from './TraceList';
 import { TraceView } from './TraceView';
 
@@ -27,15 +28,16 @@ export function EvalsView({ api, project }: { api: EvalsApi; project?: string })
   }, [start]);
   const root = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  // a new screen opens at its own top, not wherever the last one was scrolled to (instant, so reduced-motion is respected).
+  // a new screen opens at its own top, not wherever the last one was scrolled to, with focus on its heading.
   // Not the tab's top: on a phone that is the Connect box, with the session far below. The overview is the tab's home, so it goes to the top.
+  // Not on first mount: opening the tab leaves focus on the tab button.
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {
       first.current = false;
       return;
     }
-    (screen.kind === 'overview' ? root : body).current?.scrollIntoView({ block: 'start' });
+    enterScreen((screen.kind === 'overview' ? root : body).current, body.current);
   }, [screen]);
   // null until someone picks, so the default follows the sessions as they load
   const [picked, setPicked] = useState<string | null>(null);
@@ -154,7 +156,7 @@ function Sessions({ title, traces, api, onOpen, back }: { title: string; traces:
   return (
     <section className="evals-card">
       <div className="evals-list-head">
-        <h2>{title}</h2>
+        <h2 {...screenHead}>{title}</h2>
         {back}
       </div>
       <TraceList traces={traces} results={api.results} reviews={api.evals.reviews} onOpen={onOpen} />
@@ -182,7 +184,7 @@ export function TraceScreen({ api, id, ids, backLabel, onBack, onOpen }: TraceSc
   return (
     <section className="evals-card">
       <div className="evals-list-head">
-        <h2>{t?.title ?? 'Session not found'}</h2>
+        <h2 {...screenHead}>{t?.title ?? 'Session not found'}</h2>
         <button type="button" className="evals-quiet" onClick={onBack}>
           {backLabel}
         </button>
