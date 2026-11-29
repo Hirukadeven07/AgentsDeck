@@ -31,13 +31,18 @@ function shuffle<T>(xs: T[], rand: () => number): T[] {
   return xs;
 }
 
-export function buildQueue(traces: Trace[], results: Map<string, CheckResults>, seed: number): string[] {
+/**
+ * `reviewed` says which sessions already have a pass or fail: they are left out, so a new queue
+ * brings sessions nobody has looked at yet. Empty when every session is reviewed.
+ */
+export function buildQueue(traces: Trace[], results: Map<string, CheckResults>, seed: number, reviewed: (id: string) => boolean = () => false): string[] {
   const rand = mulberry32(seed);
   const fails = (t: Trace) => Object.values(results.get(t.id) ?? {}).some((r) => !r.pass);
   const newestFirst = (a: Trace, b: Trace) => b.endedAt - a.endedAt;
 
-  const failing = traces.filter(fails).sort(newestFirst);
-  const passing = traces.filter((t) => !fails(t));
+  const open = traces.filter((t) => !reviewed(t.id));
+  const failing = open.filter(fails).sort(newestFirst);
+  const passing = open.filter((t) => !fails(t));
 
   const picked: Trace[] = failing.slice(0, FAILING_SLOTS);
   // Outliers and the random fill come only from passing traces, so the random share stays real.

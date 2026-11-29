@@ -190,14 +190,19 @@ describe('useEvals helpers', () => {
     const ts = [trace([], { id: 'a' }), trace([], { id: 'b' }), trace([], { id: 'c' })];
     const r = (verdict: 'pass' | 'fail' | 'defer') => ({ verdict, note: '', types: [], at: 1 });
 
-    it('is offered once every queued session is reviewed', () => {
+    it('is not offered while the queue holds every session', () => {
       expect(offerNewQueue(['a', 'b', 'c'], ts, { a: r('pass') })).toBe(false);
       expect(offerNewQueue(['a', 'b', 'c'], ts, { a: r('pass'), b: r('fail'), c: r('defer') })).toBe(false);
-      expect(offerNewQueue(['a', 'b', 'c'], ts, { a: r('pass'), b: r('fail'), c: r('pass') })).toBe(true);
     });
 
-    it('is offered when loaded sessions are not in the queue', () => {
+    it('is not offered once every session is reviewed, since a new queue would be empty', () => {
+      expect(offerNewQueue(['a', 'b', 'c'], ts, { a: r('pass'), b: r('fail'), c: r('pass') })).toBe(false);
+      expect(offerNewQueue(['a'], ts, { a: r('pass'), b: r('fail'), c: r('pass') })).toBe(false);
+    });
+
+    it('is offered when unreviewed sessions are left out of the queue', () => {
       expect(offerNewQueue(['a', 'b'], ts, {})).toBe(true);
+      expect(offerNewQueue(['a', 'b'], ts, { a: r('pass'), b: r('pass'), c: r('defer') })).toBe(true);
     });
 
     it('is not offered with no sessions', () => {
