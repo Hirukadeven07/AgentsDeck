@@ -77,7 +77,7 @@ export function newQueueQuestion(queue: string[], reviews: Record<string, Review
   return done > 0 && done < queue.length ? NEW_QUEUE_QUESTION : null;
 }
 
-export const NONE_FOUND ='No Claude Code sessions in that folder. Pick the projects folder inside .claude.';
+export const NONE_FOUND = 'No Claude Code sessions in that folder. Pick the projects folder inside .claude.';
 
 export type Loader = (files: PickedLog[], onProgress: (p: Progress) => void) => Promise<{ traces: Trace[]; skipped: Skipped }>;
 
@@ -168,7 +168,10 @@ export function createEvals(deps: EvalsDeps) {
         if (!found.traces.length) return set({ skipped: found.skipped, error: found.skipped.tooBig || found.skipped.unreadable ? null : NONE_FOUND });
         // newest first, so picking again and again never stores more than the newest MAX_SESSIONS
         const merged = mergeTraces(s.stored, found.traces).slice(0, MAX_SESSIONS);
-        set({ stored: merged, skipped: found.skipped });
+        // picked sessions older than everything kept fall off the cap: count them, so the skipped line says so
+        const kept = new Set(merged.map((t) => t.id));
+        const cappedAway = found.traces.filter((t) => !kept.has(t.id)).length;
+        set({ stored: merged, skipped: { ...found.skipped, overCap: found.skipped.overCap + cappedAway } });
         await store.save(merged).catch(() => set({ remembered: false }));
         const reviews = s.evals.reviews;
         if (!queueOf(s.evals.queue, merged).length) commit({ ...s.evals, queue: buildQueue(merged, results(merged), deps.now(), (id) => isReviewed(reviews, id)) });
