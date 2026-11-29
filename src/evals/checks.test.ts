@@ -44,6 +44,11 @@ describe('rejected', () => {
       expect(r.step).toBe(1);
     }
   });
+  it('fails on a tool_result that is an interrupt', () => {
+    const r = run('rejected', trace([{ kind: 'tool_result', isError: true, text: '[Request interrupted by user for tool use]' }]));
+    expect(r.pass).toBe(false);
+    expect(r.step).toBe(0);
+  });
   it('passes on a clean session', () => {
     const r = run('rejected', trace([{ kind: 'user', text: 'hi' }, { kind: 'assistant' }]));
     expect(r.pass).toBe(true);
@@ -99,6 +104,28 @@ describe('unfinished', () => {
     expect(r.pass).toBe(false);
     expect(r.step).toBe(1);
     expect(r.why).toContain('still running');
+  });
+  it('fails when it ends on a tool_result', () => {
+    const r = run('unfinished', trace([{ kind: 'tool_call', tool: 'Bash' }, { kind: 'tool_result', tool: 'Bash' }]));
+    expect(r.pass).toBe(false);
+    expect(r.step).toBe(1);
+    expect(r.why).toContain('still running');
+    expect(r.why).toContain('Bash result');
+  });
+  it('fails when it ends on a user step or an interrupt', () => {
+    for (const text of ['please do it', '[Request interrupted by user]']) {
+      const r = run('unfinished', trace([{ kind: 'assistant' }, { kind: 'user', text }]));
+      expect(r.pass).toBe(false);
+      expect(r.step).toBe(1);
+      expect(r.why).toContain('still running');
+    }
+  });
+  it('passes with a neutral reason when there are no main steps', () => {
+    for (const t of [trace([]), trace([{ kind: 'assistant', agent: 'a1' }])]) {
+      const r = run('unfinished', t);
+      expect(r.pass).toBe(true);
+      expect(r.why).toBe('No steps to check.');
+    }
   });
   it('passes when it ends in an assistant step', () => {
     const r = run('unfinished', trace([{ kind: 'user' }, { kind: 'assistant', text: 'done' }]));

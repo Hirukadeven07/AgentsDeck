@@ -15,7 +15,7 @@ const INTERRUPT = '[Request interrupted by user';
 
 /** True for a tool result the user refused, or a user step that interrupted the agent. */
 export function isRejection(s: Step): boolean {
-  if (s.kind === 'tool_result') return s.isError && REJECTION.some((m) => s.text.includes(m));
+  if (s.kind === 'tool_result') return s.text.startsWith(INTERRUPT) || (s.isError && REJECTION.some((m) => s.text.includes(m)));
   return s.kind === 'user' && s.text.startsWith(INTERRUPT);
 }
 
@@ -59,13 +59,13 @@ function retryLoop(t: Trace): CheckResult {
     : pass('No tool was retried in a loop.');
 }
 
-/** Ends on a tool call: the agent never got to say anything after it. */
+/** Anything but an assistant reply last means the agent never got the final word. */
 function unfinished(t: Trace): CheckResult {
-  const main = t.steps.filter((s) => s.agent === 'main');
-  const last = main[main.length - 1];
-  return last?.kind === 'tool_call'
-    ? fail(last.i, 'The session ends on a tool call with no final reply, or it is still running.')
-    : pass('The session ended with a reply.');
+  const last = t.steps.filter((s) => s.agent === 'main').at(-1);
+  if (!last) return pass('No steps to check.');
+  if (last.kind === 'assistant') return pass('The session ended with a reply.');
+  const on = last.kind === 'user' ? 'your message' : last.kind === 'tool_call' ? `a ${label(last)} call` : `a ${label(last)} result`;
+  return fail(last.i, `The session ends on ${on} with no final reply, or it is still running.`);
 }
 
 function subagentFailed(t: Trace): CheckResult {
