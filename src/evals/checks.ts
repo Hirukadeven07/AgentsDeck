@@ -35,9 +35,14 @@ function rejected(t: Trace): CheckResult {
   return fail(s.i, s.kind === 'user' ? `You interrupted the agent at step ${s.i + 1}.` : `You rejected ${label(s)} at step ${s.i + 1}.`);
 }
 
-/** Same tool, three times in a row, after a failure or with identical input. */
+/**
+ * Same tool, three times in a row, after a failure or with identical input. A call counts as a retry of a
+ * failure only when that failure came back before it: calls sent together in one message are not retries.
+ */
 function retryLoop(t: Trace): CheckResult {
-  const failedCalls = new Set(t.steps.filter((s) => s.kind === 'tool_result' && s.isError && s.callId).map((s) => s.callId));
+  const failedAt = new Map<string, number>();
+  for (const s of t.steps) if (s.kind === 'tool_result' && s.isError && s.callId && !failedAt.has(s.callId)) failedAt.set(s.callId, s.i);
+  const failedBefore = (prev: Step, s: Step) => prev.callId !== undefined && (failedAt.get(prev.callId) ?? Infinity) < s.i;
   const agents = new Set(t.steps.map((s) => s.agent));
   let first: { step: number; tool?: string } | undefined;
   for (const agent of agents) {
@@ -45,7 +50,7 @@ function retryLoop(t: Trace): CheckResult {
     let streak = 0;
     for (const s of t.steps) {
       if (s.agent !== agent || s.kind !== 'tool_call') continue;
-      const again = prev && prev.tool === s.tool && ((prev.callId !== undefined && failedCalls.has(prev.callId)) || prev.text === s.text);
+      const again = prev && prev.tool === s.tool && (failedBefore(prev, s) || prev.text === s.text);
       streak = again ? streak + 1 : 1;
       prev = s;
       if (streak >= 3) {

@@ -109,6 +109,34 @@ describe('TraceView', () => {
     expect(out).not.toContain('cmd-3');
   });
 
+  describe('a long session', () => {
+    const steps = Array.from({ length: 5000 }, (_, i) => ({ kind: i % 2 ? ('assistant' as const) : ('user' as const), text: `say-${i}` }));
+    const big = trace(steps);
+    const rowsIn = (out: string) => out.match(/id="step-\d+"/g)?.length ?? 0;
+
+    it('mounts far fewer rows than steps and still shows the first failure', () => {
+      const out = renderToStaticMarkup(<TraceView trace={big} results={failing(1, 2500)} />);
+      expect(rowsIn(out)).toBeLessThan(200);
+      expect(out).toContain('id="step-0"');
+      expect(out).toContain('id="step-4999"');
+      expect(out).toMatch(/is-first-failure[^>]*id="step-2500"|id="step-2500"[^>]*is-first-failure/);
+      expect(out).toContain('Show 250 more steps (21 to 270)');
+      expect(out).not.toContain('say-1000<');
+    });
+
+    it('keeps the step of every failed check mounted, so its button has somewhere to go', () => {
+      const r = { ...failing(1, 100), [CHECKS[1].id]: { pass: false, step: 4000, why: 'Later.' } };
+      const out = renderToStaticMarkup(<TraceView trace={big} results={r} />);
+      expect(out).toContain('id="step-100"');
+      expect(out).toContain('id="step-4000"');
+    });
+  });
+
+  it('makes each failed check’s reason a button to its step, never a hash link', () => {
+    expect(html).toMatch(/<button type="button" class="evals-why"[^>]*>It failed\.<\/button>/);
+    expect(html).not.toContain('href="#step');
+  });
+
   it('avoids the words the glossary rules out', () => {
     const text = html.replace(/<[^>]+>/g, ' ').toLowerCase();
     expect(text).not.toMatch(/\b(run|runs|span|dashboard)\b/);

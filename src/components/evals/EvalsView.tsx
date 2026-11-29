@@ -3,11 +3,12 @@ import { CHECKS, type CheckId } from '../../evals/checks';
 import { projectMatches, projectName, projectsOf } from '../../evals/project';
 import { buildReport } from '../../evals/report';
 import { quietStreak } from '../../evals/reviews';
-import { firstToReview, queueOf, type EvalsApi } from '../../evals/useEvals';
+import { firstToReview, isReviewed, newQueueQuestion, offerNewQueue, queueOf, type EvalsApi } from '../../evals/useEvals';
 import type { Trace } from '../../evals/types';
 import { ConnectSessions } from './ConnectSessions';
 import { Overview } from './Overview';
 import { ReviewPanel } from './ReviewPanel';
+import { enterScreen, screenHead } from './screen';
 import { TraceList } from './TraceList';
 import { TraceView } from './TraceView';
 
@@ -15,22 +16,28 @@ import { TraceView } from './TraceView';
 type Screen = { kind: 'overview' } | { kind: 'list'; check: CheckId } | { kind: 'queue' } | { kind: 'trace'; id: string; from: Screen };
 
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
-const isDone = (api: EvalsApi, id: string) => !!api.evals.reviews[id] && api.evals.reviews[id].verdict !== 'defer';
+const isDone = (api: EvalsApi, id: string) => isReviewed(api.evals.reviews, id);
 
 /** The AI evals tab. `project` is the connected project's name, which the project filter starts on when it has sessions. */
 export function EvalsView({ api, project }: { api: EvalsApi; project?: string }) {
   const [screen, setScreen] = useState<Screen>({ kind: 'overview' });
+  // the stored sessions load the first time the tab shows, not when the page opens
+  const { start } = api;
+  useEffect(() => {
+    start();
+  }, [start]);
   const root = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  // a new screen opens at its own top, not wherever the last one was scrolled to (instant, so reduced-motion is respected).
+  // a new screen opens at its own top, not wherever the last one was scrolled to, with focus on its heading.
   // Not the tab's top: on a phone that is the Connect box, with the session far below. The overview is the tab's home, so it goes to the top.
+  // Not on first mount: opening the tab leaves focus on the tab button.
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {
       first.current = false;
       return;
     }
-    (screen.kind === 'overview' ? root : body).current?.scrollIntoView({ block: 'start' });
+    enterScreen((screen.kind === 'overview' ? root : body).current, body.current);
   }, [screen]);
   // null until someone picks, so the default follows the sessions as they load
   const [picked, setPicked] = useState<string | null>(null);
@@ -68,6 +75,12 @@ export function EvalsView({ api, project }: { api: EvalsApi; project?: string })
     if (id) return open({ kind: 'queue' })(id);
     newQueue();
     setScreen({ kind: 'queue' });
+  };
+  // a fresh queue keeps every review; asking first only matters when this one is part-way through
+  const refreshQueue = () => {
+    const ask = newQueueQuestion(queued, api.evals.reviews);
+    if (ask && !confirm(ask)) return;
+    newQueue();
   };
   // the sessions a trace screen steps through with Next and Previous: the list it was opened from
   const idsOf = (from: Screen) => (from.kind === 'queue' ? queue : from.kind === 'list' ? failing(from.check).map((t) => t.id) : []);
@@ -110,6 +123,7 @@ export function EvalsView({ api, project }: { api: EvalsApi; project?: string })
             evals={api.evals}
             onCheck={(check) => setScreen({ kind: 'list', check })}
             onReview={startReview}
+            onNewQueue={offerNewQueue(queued, api.traces, api.evals.reviews) ? refreshQueue : undefined}
             onImport={api.importReviews}
           />
         ) : screen.kind === 'list' ? (
@@ -142,7 +156,7 @@ function Sessions({ title, traces, api, onOpen, back }: { title: string; traces:
   return (
     <section className="evals-card">
       <div className="evals-list-head">
-        <h2>{title}</h2>
+        <h2 {...screenHead}>{title}</h2>
         {back}
       </div>
       <TraceList traces={traces} results={api.results} reviews={api.evals.reviews} onOpen={onOpen} />
@@ -170,7 +184,7 @@ export function TraceScreen({ api, id, ids, backLabel, onBack, onOpen }: TraceSc
   return (
     <section className="evals-card">
       <div className="evals-list-head">
-        <h2>{t?.title ?? 'Session not found'}</h2>
+        <h2 {...screenHead}>{t?.title ?? 'Session not found'}</h2>
         <button type="button" className="evals-quiet" onClick={onBack}>
           {backLabel}
         </button>

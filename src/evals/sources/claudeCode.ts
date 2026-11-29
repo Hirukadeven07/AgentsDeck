@@ -5,6 +5,8 @@ import { TRIM, type Step, type SubAgent, type Trace } from '../types';
  * - a log is one JSON object per line; only `user` and `assistant` lines carry the conversation,
  *   the many other line types (costs, modes, snapshots) are skipped so new ones never break it
  * - a line that does not parse, such as a half-written last line, is skipped too
+ * - text Claude Code writes on the person's side (meta lines, slash-command echoes, reminders) is skipped,
+ *   so it never names a session or counts as the person's last message
  * - sub-agents keep their own logs; their steps are merged in by time and tagged with the agent
  */
 
@@ -17,6 +19,13 @@ export interface RawLog {
 type Json = Record<string, unknown>;
 
 const CONTINUED = 'This session is being continued from a previous conversation';
+
+/**
+ * User-side text that Claude Code writes itself, not the person: slash-command echoes, local command
+ * output, reminders and the caveat before them. Never a prompt, so never a title and never the last word.
+ */
+const WRAPPERS = ['<command-name>', '<command-message>', '<command-args>', '<local-command-stdout>', '<local-command-stderr>', '<system-reminder>', 'Caveat:'];
+const isWrapper = (text: string) => WRAPPERS.some((w) => text.startsWith(w));
 
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
@@ -53,21 +62,28 @@ function stepsOf(log: Json[], agent: string, tools: Map<string, string>): Omit<S
   const steps: Omit<Step, 'i'>[] = [];
   for (const line of log) {
     if (line.type !== 'user' && line.type !== 'assistant') continue;
+    // meta lines are Claude Code's own: the local-command caveat, an expanded skill
+    if (line.isMeta === true) continue;
     const at = Date.parse(String(line.timestamp));
     const message = isObject(line.message) ? line.message : undefined;
     if (!message || Number.isNaN(at)) continue;
     const kind = line.type;
     const push = (s: Partial<Step> & Pick<Step, 'kind' | 'text'>) => steps.push({ at, agent, isError: false, ...s });
+    const say = (raw: string) => {
+      const text = trim(raw, TRIM.message);
+      if (kind === 'user' && isWrapper(text)) return;
+      push({ kind, text });
+    };
 
     if (typeof message.content === 'string') {
-      push({ kind, text: trim(message.content, TRIM.message) });
+      say(message.content);
       continue;
     }
     if (!Array.isArray(message.content)) continue;
     for (const block of message.content) {
       if (!isObject(block)) continue;
       if (block.type === 'text' && typeof block.text === 'string') {
-        push({ kind, text: trim(block.text, TRIM.message) });
+        say(block.text);
       } else if (block.type === 'tool_use' && kind === 'assistant') {
         const callId = str(block.id);
         const tool = str(block.name);
@@ -93,8 +109,11 @@ function firstPrompt(steps: Omit<Step, 'i'>[]): string {
   return steps.find((s) => s.kind === 'user' && s.agent === 'main' && s.text && !s.text.startsWith(CONTINUED))?.text ?? '';
 }
 
-/** The session as a Trace, or null when the log holds no prompt or reply to look at. */
-export function parseClaudeSession(main: string, subagents: RawLog[] = []): Trace | null {
+/**
+ * The session as a Trace, or null when the log holds no prompt or reply to look at.
+ * `fallbackId` (the log file's name) is the id when no line names the session.
+ */
+export function parseClaudeSession(main: string, subagents: RawLog[] = [], fallbackId = ''): Trace | null {
   const log = lines(main);
   const mainSteps = stepsOf(log, 'main', new Map());
   if (!mainSteps.some((s) => s.kind === 'user' || s.kind === 'assistant')) return null;
@@ -104,7 +123,8 @@ export function parseClaudeSession(main: string, subagents: RawLog[] = []): Trac
   subagents.forEach((raw, n) => {
     const subLog = lines(raw.text);
     const id = str(subLog.find((l) => str(l.agentId))?.agentId) ?? `agent-${n + 1}`;
-    all.push(...stepsOf(subLog, id, new Map()));
+    // a loop, not push(...steps): spreading a sub-agent's 100k+ steps as arguments overflows the stack
+    for (const step of stepsOf(subLog, id, new Map())) all.push(step);
     const meta = raw.meta ? parseJson(raw.meta) : undefined;
     const agent: SubAgent = { id };
     if (isObject(meta)) {
@@ -122,7 +142,7 @@ export function parseClaudeSession(main: string, subagents: RawLog[] = []): Trac
   const first = (key: string) => str(log.find((l) => str(l[key]))?.[key]);
   const model = str(log.map((l) => (isObject(l.message) ? l.message.model : undefined)).find((m) => str(m)));
   return {
-    id: first('sessionId') ?? '',
+    id: first('sessionId') ?? fallbackId,
     project: first('cwd') ?? '',
     title: first('aiTitle') ?? firstPrompt(steps),
     branch: first('gitBranch'),

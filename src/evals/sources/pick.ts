@@ -23,6 +23,8 @@ export interface Skipped {
   tooBig: number;
   /** Sessions left out because only the newest MAX_SESSIONS are kept. */
   overCap: number;
+  /** Sessions whose files failed to read or parse, such as one still being written. Counted while loading. */
+  unreadable: number;
 }
 
 export const MAX_SESSIONS = 500;
@@ -31,7 +33,7 @@ export const MAX_BYTES = 50 * 2 ** 20;
 const SESSION_ID = /^[0-9a-f-]{36}$/i;
 
 export function groupSessions(files: Iterable<PickedLog>): { groups: SessionGroup[]; skipped: Skipped } {
-  const skipped: Skipped = { tooBig: 0, overCap: 0 };
+  const skipped: Skipped = { tooBig: 0, overCap: 0, unreadable: 0 };
   const mains = new Map<string, PickedLog>();
   const subs = new Map<string, Map<string, { log?: PickedLog; meta?: PickedLog }>>();
 

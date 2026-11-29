@@ -46,19 +46,51 @@ describe('groupSessions', () => {
       [...groups.map((g) => g.main.lastModified)].sort((a, b) => b - a),
     );
     expect(groups[0].main.lastModified).toBe(MAX_SESSIONS + 1);
-    expect(skipped).toEqual({ tooBig: 1, overCap: 2 });
+    expect(skipped).toEqual({ tooBig: 1, overCap: 2, unreadable: 0 });
   });
 });
 
 describe('parseGroups', () => {
+  const line = (type: string, content: string) =>
+    JSON.stringify({ type, timestamp: '2026-01-01T00:00:00Z', sessionId: 's', message: { content } });
+  const text = `${line('user', 'hi')}\n${line('assistant', 'hello')}\n`;
+
   it('reports progress and drops sessions with nothing in them', async () => {
-    const line = (type: string, content: string) =>
-      JSON.stringify({ type, timestamp: '2026-01-01T00:00:00Z', sessionId: 's', message: { content } });
-    const text = `${line('user', 'hi')}\n${line('assistant', 'hello')}\n`;
     const groups = groupSessions([log(`p/${id(1)}.jsonl`, 10, 2, text), log(`p/${id(2)}.jsonl`, 10, 1, '')]).groups;
     const seen: { done: number; total: number }[] = [];
-    const traces = await parseGroups(groups, (p) => seen.push(p));
+    const { traces } = await parseGroups(groups, (p) => seen.push(p));
     expect(traces).toHaveLength(1);
+    expect(seen[0]).toEqual({ done: 0, total: 2 });
     expect(seen[seen.length - 1]).toEqual({ done: 2, total: 2 });
+  });
+
+  it('skips and counts a session that cannot be read, and still loads the rest', async () => {
+    const busy: PickedLog = { ...log(`p/${id(2)}.jsonl`, 10, 1), text: () => Promise.reject(new Error('NotReadableError')) };
+    const groups = groupSessions([log(`p/${id(1)}.jsonl`, 10, 2, text), busy, log(`p/${id(3)}.jsonl`, 10, 0, text)]).groups;
+    const seen: { done: number; total: number }[] = [];
+    const { traces, unreadable } = await parseGroups(groups, (p) => seen.push(p));
+    expect(traces).toHaveLength(2);
+    expect(unreadable).toBe(1);
+    expect(seen[seen.length - 1]).toEqual({ done: 3, total: 3 });
+  });
+
+  it('skips and counts a session whose sub-agent log cannot be read', async () => {
+    const busySub: PickedLog = { ...log(`p/${id(1)}/subagents/agent-a1.jsonl`), text: () => Promise.reject(new Error('gone')) };
+    const groups = groupSessions([log(`p/${id(1)}.jsonl`, 10, 2, text), busySub, log(`p/${id(2)}.jsonl`, 10, 1, text)]).groups;
+    const { traces, unreadable } = await parseGroups(groups);
+    expect(traces).toHaveLength(1);
+    expect(unreadable).toBe(1);
+  });
+
+  it('names a session after its file when its log names none', async () => {
+    const anon = (type: string, content: string) => JSON.stringify({ type, timestamp: '2026-01-01T00:00:00Z', message: { content } });
+    const groups = groupSessions([log(`p/${id(7)}.jsonl`, 10, 1, `${anon('user', 'hi')}\n${anon('assistant', 'hello')}`)]).groups;
+    expect((await parseGroups(groups)).traces[0].id).toBe(id(7));
+  });
+
+  it('reports no progress steps beyond the start for an empty pick', async () => {
+    const seen: { done: number; total: number }[] = [];
+    await parseGroups([], (p) => seen.push(p));
+    expect(seen).toEqual([{ done: 0, total: 0 }]);
   });
 });

@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { KeyValueStore } from '../connect/remember';
-import type { PickedLog } from './sources/pick';
+import { MAX_SESSIONS, type PickedLog } from './sources/pick';
 import { memoryStore, type TraceStore } from './store';
 import { trace } from './testing';
-import { createEvals, NONE_FOUND, type EvalsDeps, type Loader } from './useEvals';
+import { apiOf, createEvals, NONE_FOUND, type EvalsDeps, type Loader } from './useEvals';
 
 function memoryKv(): KeyValueStore {
   const m = new Map<string, string>();
@@ -12,7 +12,7 @@ function memoryKv(): KeyValueStore {
 
 const browserLike = (store: TraceStore): TraceStore => ({ ...store, kind: 'browser' });
 const file = (name: string): PickedLog => ({ webkitRelativePath: `projects/x/${name}`, size: 1, lastModified: 1, text: async () => '' });
-const done = (ts = [trace([{ kind: 'user' }, { kind: 'assistant' }], { id: 'real-1' })]): Loader => async () => ({ traces: ts, skipped: { tooBig: 0, overCap: 0 } });
+const done = (ts = [trace([{ kind: 'user' }, { kind: 'assistant' }], { id: 'real-1' })]): Loader => async () => ({ traces: ts, skipped: { tooBig: 0, overCap: 0, unreadable: 0 } });
 
 function model(over: Partial<EvalsDeps> = {}) {
   return createEvals({ kv: memoryKv(), openStore: async () => browserLike(memoryStore()), load: done(), demo: async () => [], now: () => 1, ...over });
@@ -62,6 +62,26 @@ describe('createEvals', () => {
     expect(m.get().stored).toEqual([]);
   });
 
+  it('does not say none were found when the sessions there could not be read', async () => {
+    const m = model({ load: async () => ({ traces: [], skipped: { tooBig: 0, overCap: 0, unreadable: 2 } }) });
+    await m.connect([file('a.jsonl')]);
+    expect(m.get().error).toBeNull();
+    expect(m.get().skipped?.unreadable).toBe(2);
+  });
+
+  it('keeps at most the newest MAX_SESSIONS sessions when more are added', async () => {
+    const old = Array.from({ length: MAX_SESSIONS }, (_, n) => trace([{ kind: 'user' }], { id: `old-${n}`, endedAt: n }));
+    const fresh = Array.from({ length: 10 }, (_, n) => trace([{ kind: 'user' }], { id: `new-${n}`, endedAt: 10_000 + n }));
+    const stored = browserLike(memoryStore());
+    await stored.save(old);
+    const m = model({ openStore: async () => stored, load: done(fresh) });
+    await m.connect([file('a.jsonl')]);
+    expect(m.get().stored).toHaveLength(MAX_SESSIONS);
+    expect(m.get().stored[0].id).toBe('new-9');
+    expect(m.get().stored.some((t) => t.id === 'old-0')).toBe(false);
+    expect(await stored.load()).toHaveLength(MAX_SESSIONS);
+  });
+
   it('forgets the sessions but keeps the reviews', async () => {
     const kv = memoryKv();
     const m = model({ kv });
@@ -82,6 +102,30 @@ describe('createEvals', () => {
     m.importReviews(imported);
     expect(m.get().evals).toEqual(imported);
     expect(model({ kv }).get().evals).toEqual(imported);
+  });
+
+  it('opens no store, reads no sessions and computes no checks before start()', async () => {
+    const openStore = vi.fn(async () => browserLike(memoryStore()));
+    const demo = vi.fn(async () => [trace([{ kind: 'user' }], { id: 'demo' })]);
+    const m = model({ openStore, demo });
+    const results = vi.spyOn(m, 'results');
+    const api = apiOf(m, m.get());
+    expect(api.traces).toEqual([]);
+    expect(openStore).not.toHaveBeenCalled();
+    expect(demo).not.toHaveBeenCalled();
+    expect(results).not.toHaveBeenCalled();
+
+    api.start();
+    api.start();
+    await m.start();
+    await Promise.resolve();
+    expect(openStore).toHaveBeenCalledTimes(1);
+    expect(demo).toHaveBeenCalledTimes(1);
+    // checks run only once something reads them
+    const after = apiOf(m, m.get());
+    expect(results).not.toHaveBeenCalled();
+    expect(after.results.get('demo')).toBeDefined();
+    expect(results).toHaveBeenCalledTimes(1);
   });
 
   it('shows the demo sessions only after the stored ones loaded', async () => {

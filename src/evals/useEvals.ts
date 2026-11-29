@@ -1,11 +1,11 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import type { KeyValueStore } from '../connect/remember';
 import { browserStore } from '../lib/browserStore';
 import { runChecks, type CheckResults } from './checks';
 import { addType as addTypeTo, loadEvals, saveEvals, setReview, type EvalsState, type Review } from './reviews';
 import { buildQueue } from './sample';
 import type { Progress } from './sources/load';
-import type { PickedLog, Skipped } from './sources/pick';
+import { MAX_SESSIONS, type PickedLog, type Skipped } from './sources/pick';
 import { mergeTraces, openStore, type TraceStore } from './store';
 import type { Trace } from './types';
 
@@ -13,14 +13,15 @@ import type { Trace } from './types';
  * Everything the AI evals tab works from: the sessions (demo ones until some are connected),
  * their check results, and the person's reviews. Lives in Root, so it outlasts a project switch.
  * The logic is a plain object (`createEvals`) with its browser parts passed in, so tests need no browser;
- * `useEvals` only subscribes React to it.
+ * `useEvals` only subscribes React to it. Nothing is opened or read until the tab calls `start()`.
  */
 
 export interface EvalsApi {
-  /** Empty only for a moment at the start, while the stored sessions and the demo ones load. */
+  /** Empty until `start()`, then for a moment while the stored sessions and the demo ones load. */
   traces: Trace[];
   /** True while no sessions are loaded, so `traces` holds the demo sessions. */
   demo: boolean;
+  /** Worked out when first read, not before. */
   results: Map<string, CheckResults>;
   evals: EvalsState;
   /** False when sessions or reviews will be lost on reload: storage is blocked, full or unavailable. */
@@ -28,6 +29,8 @@ export interface EvalsApi {
   progress: Progress | null;
   skipped: Skipped | null;
   error: string | null;
+  /** Opens the store and loads the stored and demo sessions. Safe to call again: it loads once. */
+  start(): void;
   /** Reads the picked folder, merges it with the stored sessions, saves, and picks a review queue if there is none. */
   connect(files: FileList): Promise<void>;
   /** Clears the stored sessions; reviews stay. */
@@ -54,7 +57,25 @@ export function firstToReview(queue: string[], reviews: Record<string, Review>):
   return queue.find((id) => !reviews[id]) ?? queue.find((id) => reviews[id].verdict === 'defer') ?? queue[0];
 }
 
-export const NONE_FOUND = 'No Claude Code sessions in that folder. Pick the projects folder inside .claude.';
+/** A pass or a fail: a deferred session still waits for its review. */
+export const isReviewed = (reviews: Record<string, Review>, id: string) => !!reviews[id] && reviews[id].verdict !== 'defer';
+
+/** Whether to offer a new review queue: the loaded queue is all reviewed, or loaded sessions are left out of it. */
+export function offerNewQueue(queue: string[], traces: Trace[], reviews: Record<string, Review>): boolean {
+  if (!traces.length) return false;
+  const queued = new Set(queue);
+  return queue.every((id) => isReviewed(reviews, id)) || traces.some((t) => !queued.has(t.id));
+}
+
+export const NEW_QUEUE_QUESTION = 'Start a new queue? Your reviews are kept.';
+
+/** What to ask before replacing the queue: only a part-reviewed one needs asking; reviews are kept either way. */
+export function newQueueQuestion(queue: string[], reviews: Record<string, Review>): string | null {
+  const done = queue.filter((id) => isReviewed(reviews, id)).length;
+  return done > 0 && done < queue.length ? NEW_QUEUE_QUESTION : null;
+}
+
+export const NONE_FOUND ='No Claude Code sessions in that folder. Pick the projects folder inside .claude.';
 
 export type Loader = (files: PickedLog[], onProgress: (p: Progress) => void) => Promise<{ traces: Trace[]; skipped: Skipped }>;
 
@@ -141,8 +162,10 @@ export function createEvals(deps: EvalsDeps) {
       try {
         const store = await start();
         const found = await deps.load(picked, (progress) => set({ progress }));
-        if (!found.traces.length) return set({ skipped: found.skipped, error: found.skipped.tooBig ? null : NONE_FOUND });
-        const merged = mergeTraces(s.stored, found.traces);
+        // sessions were there but skipped: the skipped line says why, so "none found" would be wrong
+        if (!found.traces.length) return set({ skipped: found.skipped, error: found.skipped.tooBig || found.skipped.unreadable ? null : NONE_FOUND });
+        // newest first, so picking again and again never stores more than the newest MAX_SESSIONS
+        const merged = mergeTraces(s.stored, found.traces).slice(0, MAX_SESSIONS);
         set({ stored: merged, skipped: found.skipped });
         await store.save(merged).catch(() => set({ remembered: false }));
         if (!queueOf(s.evals.queue, merged).length) commit({ ...s.evals, queue: buildQueue(merged, results(merged), deps.now()) });
@@ -186,20 +209,21 @@ const browserDeps = (): EvalsDeps => ({
   now: Date.now,
 });
 
-export function useEvals(): EvalsApi {
-  const [model] = useState(() => createEvals(browserDeps()));
-  const s = useSyncExternalStore(model.subscribe, model.get, model.get);
-  useEffect(() => void model.start(), [model]);
+/** The API over one snapshot. Check results are worked out only when something reads them. */
+export function apiOf(model: Evals, s: EvalsSnapshot): EvalsApi {
   const traces = s.stored.length ? s.stored : s.demoTraces;
   return {
     traces,
     demo: !s.stored.length,
-    results: model.results(traces),
+    get results() {
+      return model.results(traces);
+    },
     evals: s.evals,
     remembered: s.remembered,
     progress: s.progress,
     skipped: s.skipped,
     error: s.error,
+    start: model.start,
     connect: model.connect,
     forget: model.forget,
     review: model.review,
@@ -207,4 +231,14 @@ export function useEvals(): EvalsApi {
     newQueue: model.newQueue,
     importReviews: model.importReviews,
   };
+}
+
+/**
+ * Subscribes React to the evals model. Nothing is loaded here: the AI evals tab calls `start()` when it
+ * first shows, so the rest of the app never opens IndexedDB or reads sessions it does not show.
+ */
+export function useEvals(): EvalsApi {
+  const [model] = useState(() => createEvals(browserDeps()));
+  const s = useSyncExternalStore(model.subscribe, model.get, model.get);
+  return useMemo(() => apiOf(model, s), [model, s]);
 }

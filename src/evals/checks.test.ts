@@ -89,6 +89,12 @@ describe('retry-loop', () => {
     expect(r.pass).toBe(true);
     expect(r.why).not.toBe('');
   });
+  it('passes on parallel calls in one message that all failed', () => {
+    // the calls go out together, so none of them is a retry of an earlier failure
+    const calls = ['a', 'b', 'c'].map((id) => ({ kind: 'tool_call' as const, tool: 'Bash', callId: id, text: `{"command":"x${id}"}` }));
+    const results = ['a', 'b', 'c'].map((id) => ({ kind: 'tool_result' as const, tool: 'Bash', callId: id, isError: true, text: 'fail' }));
+    expect(run('retry-loop', trace([...calls, ...results])).pass).toBe(true);
+  });
   it('passes on two retries', () => {
     const r = run('retry-loop', trace([
       { kind: 'tool_call', tool: 'Read', callId: 'a', text: '{"p":1}' },
