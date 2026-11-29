@@ -57,7 +57,25 @@ export function firstToReview(queue: string[], reviews: Record<string, Review>):
   return queue.find((id) => !reviews[id]) ?? queue.find((id) => reviews[id].verdict === 'defer') ?? queue[0];
 }
 
-export const NONE_FOUND = 'No Claude Code sessions in that folder. Pick the projects folder inside .claude.';
+/** A pass or a fail: a deferred session still waits for its review. */
+export const isReviewed = (reviews: Record<string, Review>, id: string) => !!reviews[id] && reviews[id].verdict !== 'defer';
+
+/** Whether to offer a new review queue: the loaded queue is all reviewed, or loaded sessions are left out of it. */
+export function offerNewQueue(queue: string[], traces: Trace[], reviews: Record<string, Review>): boolean {
+  if (!traces.length) return false;
+  const queued = new Set(queue);
+  return queue.every((id) => isReviewed(reviews, id)) || traces.some((t) => !queued.has(t.id));
+}
+
+export const NEW_QUEUE_QUESTION = 'Start a new queue? Your reviews are kept.';
+
+/** What to ask before replacing the queue: only a part-reviewed one needs asking; reviews are kept either way. */
+export function newQueueQuestion(queue: string[], reviews: Record<string, Review>): string | null {
+  const done = queue.filter((id) => isReviewed(reviews, id)).length;
+  return done > 0 && done < queue.length ? NEW_QUEUE_QUESTION : null;
+}
+
+export const NONE_FOUND ='No Claude Code sessions in that folder. Pick the projects folder inside .claude.';
 
 export type Loader = (files: PickedLog[], onProgress: (p: Progress) => void) => Promise<{ traces: Trace[]; skipped: Skipped }>;
 

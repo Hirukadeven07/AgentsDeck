@@ -6,7 +6,7 @@ import { projectMatches } from '../../evals/project';
 import { buildReport } from '../../evals/report';
 import { emptyEvals } from '../../evals/reviews';
 import { trace } from '../../evals/testing';
-import { queueOf, resultsOf, type EvalsApi } from '../../evals/useEvals';
+import { NEW_QUEUE_QUESTION, newQueueQuestion, offerNewQueue, queueOf, resultsOf, type EvalsApi } from '../../evals/useEvals';
 import { ConnectSessions, skippedText } from './ConnectSessions';
 import { EvalsView } from './EvalsView';
 import { HotspotTable } from './HotspotTable';
@@ -51,6 +51,14 @@ describe('Overview', () => {
     for (const c of CHECKS) expect(html).toContain(c.name);
     expect(html).toContain('<table');
     expect(html).toContain('Where it breaks');
+  });
+
+  it('offers a new review queue only when asked to', () => {
+    const withButton = renderToStaticMarkup(
+      <Overview report={report} demo queueDone={20} queueSize={20} quiet={0} evals={emptyEvals} onCheck={noop} onReview={noop} onImport={noop} onNewQueue={noop} />,
+    );
+    expect(withButton).toContain('New review queue');
+    expect(overview()).not.toContain('New review queue');
   });
 
   it('says when reviews stop finding new failure types', () => {
@@ -158,5 +166,31 @@ describe('useEvals helpers', () => {
     const ts = [trace([], { id: 'a' }), trace([], { id: 'b' })];
     expect(queueOf(['x', 'b', 'a'], ts)).toEqual(['b', 'a']);
     expect(queueOf(['x'], ts)).toEqual([]);
+  });
+
+  describe('New review queue', () => {
+    const ts = [trace([], { id: 'a' }), trace([], { id: 'b' }), trace([], { id: 'c' })];
+    const r = (verdict: 'pass' | 'fail' | 'defer') => ({ verdict, note: '', types: [], at: 1 });
+
+    it('is offered once every queued session is reviewed', () => {
+      expect(offerNewQueue(['a', 'b', 'c'], ts, { a: r('pass') })).toBe(false);
+      expect(offerNewQueue(['a', 'b', 'c'], ts, { a: r('pass'), b: r('fail'), c: r('defer') })).toBe(false);
+      expect(offerNewQueue(['a', 'b', 'c'], ts, { a: r('pass'), b: r('fail'), c: r('pass') })).toBe(true);
+    });
+
+    it('is offered when loaded sessions are not in the queue', () => {
+      expect(offerNewQueue(['a', 'b'], ts, {})).toBe(true);
+    });
+
+    it('is not offered with no sessions', () => {
+      expect(offerNewQueue([], [], {})).toBe(false);
+    });
+
+    it('asks first only when the queue is part-reviewed', () => {
+      expect(newQueueQuestion(['a', 'b'], {})).toBeNull();
+      expect(newQueueQuestion(['a', 'b'], { a: r('pass'), b: r('fail') })).toBeNull();
+      expect(newQueueQuestion(['a', 'b'], { a: r('pass') })).toBe(NEW_QUEUE_QUESTION);
+      expect(NEW_QUEUE_QUESTION).toBe('Start a new queue? Your reviews are kept.');
+    });
   });
 });

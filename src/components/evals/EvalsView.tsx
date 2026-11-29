@@ -3,7 +3,7 @@ import { CHECKS, type CheckId } from '../../evals/checks';
 import { projectMatches, projectName, projectsOf } from '../../evals/project';
 import { buildReport } from '../../evals/report';
 import { quietStreak } from '../../evals/reviews';
-import { firstToReview, queueOf, type EvalsApi } from '../../evals/useEvals';
+import { firstToReview, isReviewed, newQueueQuestion, offerNewQueue, queueOf, type EvalsApi } from '../../evals/useEvals';
 import type { Trace } from '../../evals/types';
 import { ConnectSessions } from './ConnectSessions';
 import { Overview } from './Overview';
@@ -15,7 +15,7 @@ import { TraceView } from './TraceView';
 type Screen = { kind: 'overview' } | { kind: 'list'; check: CheckId } | { kind: 'queue' } | { kind: 'trace'; id: string; from: Screen };
 
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
-const isDone = (api: EvalsApi, id: string) => !!api.evals.reviews[id] && api.evals.reviews[id].verdict !== 'defer';
+const isDone = (api: EvalsApi, id: string) => isReviewed(api.evals.reviews, id);
 
 /** The AI evals tab. `project` is the connected project's name, which the project filter starts on when it has sessions. */
 export function EvalsView({ api, project }: { api: EvalsApi; project?: string }) {
@@ -74,6 +74,12 @@ export function EvalsView({ api, project }: { api: EvalsApi; project?: string })
     newQueue();
     setScreen({ kind: 'queue' });
   };
+  // a fresh queue keeps every review; asking first only matters when this one is part-way through
+  const refreshQueue = () => {
+    const ask = newQueueQuestion(queued, api.evals.reviews);
+    if (ask && !confirm(ask)) return;
+    newQueue();
+  };
   // the sessions a trace screen steps through with Next and Previous: the list it was opened from
   const idsOf = (from: Screen) => (from.kind === 'queue' ? queue : from.kind === 'list' ? failing(from.check).map((t) => t.id) : []);
 
@@ -115,6 +121,7 @@ export function EvalsView({ api, project }: { api: EvalsApi; project?: string })
             evals={api.evals}
             onCheck={(check) => setScreen({ kind: 'list', check })}
             onReview={startReview}
+            onNewQueue={offerNewQueue(queued, api.traces, api.evals.reviews) ? refreshQueue : undefined}
             onImport={api.importReviews}
           />
         ) : screen.kind === 'list' ? (

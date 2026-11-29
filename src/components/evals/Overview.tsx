@@ -21,11 +21,13 @@ interface Props {
   evals: EvalsState;
   onCheck(id: CheckId): void;
   onReview(): void;
+  /** Picks a new review queue; the action shows only when this is given. */
+  onNewQueue?(): void;
   onImport(s: EvalsState): void;
 }
 
 /** The evals overview: the two figures, process checks, failure types, the hotspot table and the review queue. */
-export function Overview({ report, demo, queueDone, queueSize, quiet, evals, onCheck, onReview, onImport }: Props) {
+export function Overview({ report, demo, queueDone, queueSize, quiet, evals, onCheck, onReview, onNewQueue, onImport }: Props) {
   const passing = Math.round(report.passAll * report.traces);
   const failRate = report.reviewed ? report.reviewFailed / report.reviewed : null;
   return (
@@ -96,9 +98,16 @@ export function Overview({ report, demo, queueDone, queueSize, quiet, evals, onC
             <p>
               {queueDone} of {plural(queueSize, 'session')} reviewed
             </p>
-            <button type="button" className="evals-go" onClick={onReview} disabled={!queueSize}>
-              Start reviewing
-            </button>
+            <div className="evals-connect-row">
+              <button type="button" className="evals-go" onClick={onReview} disabled={!queueSize}>
+                Start reviewing
+              </button>
+              {onNewQueue && (
+                <button type="button" className="evals-quiet" onClick={onNewQueue}>
+                  New review queue
+                </button>
+              )}
+            </div>
             <ReviewFiles evals={evals} onImport={onImport} />
           </section>
         </div>
