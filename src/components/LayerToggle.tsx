@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { LayerId } from '../render';
+import type { ViewId } from '../render';
 
 interface Props {
-  layers: [LayerId, string][];
-  value: LayerId;
-  onChange: (v: LayerId) => void;
+  layers: [ViewId, string][];
+  value: ViewId;
+  onChange: (v: ViewId) => void;
 }
 
 /** Pill-shaped layer switch. A dark pill slides behind the active option. */

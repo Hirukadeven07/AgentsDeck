@@ -2,6 +2,8 @@ import type { AgentsDeckData, Level, StationId } from '../data/types';
 import type { Simulation } from '../sim/simulation';
 
 export type LayerId = 'axon' | 'skills' | 'roster';
+/** A tab in the layer toggle: a canvas layer, or the AI evals view. */
+export type ViewId = LayerId | 'evals';
 
 /** What the detail window is showing. */
 export type OpenTarget =
