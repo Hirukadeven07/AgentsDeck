@@ -88,6 +88,15 @@ describe('parseClaudeSession', () => {
     expect(t.agents).toEqual([{ id: 'a1', type: 'Explore', description: 'Find files' }]);
   });
 
+  it('merges a sub-agent log with a very large number of steps', () => {
+    // one line, 200k text blocks: cheap to build, and far past what spreading into push() can take
+    const block = '{"type":"text","text":"x"},';
+    const content = `[${block.repeat(200_000).slice(0, -1)}]`;
+    const sub = `{"type":"assistant","agentId":"big","timestamp":"${at(2)}","message":{"content":${content}}}`;
+    const t = parseClaudeSession(jsonl(...session()), [{ text: sub }])!;
+    expect(t.steps).toHaveLength(session().length + 1 + 200_000);
+  });
+
   it('returns null when there is no prompt or reply', () => {
     expect(parseClaudeSession(jsonl({ type: 'mode', mode: 'x' }, { type: 'mode', mode: 'y' }))).toBeNull();
   });

@@ -7,7 +7,7 @@ import { buildReport } from '../../evals/report';
 import { emptyEvals } from '../../evals/reviews';
 import { trace } from '../../evals/testing';
 import { queueOf, resultsOf, type EvalsApi } from '../../evals/useEvals';
-import { ConnectSessions } from './ConnectSessions';
+import { ConnectSessions, skippedText } from './ConnectSessions';
 import { EvalsView } from './EvalsView';
 import { HotspotTable } from './HotspotTable';
 import { Overview } from './Overview';
@@ -83,7 +83,16 @@ describe('ConnectSessions', () => {
   });
 
   it('says what was skipped', () => {
-    expect(connect({ skipped: { tooBig: 1, overCap: 2 } })).toContain('1 file over 50 MB and 2 older sessions were skipped');
+    expect(connect({ skipped: { tooBig: 1, overCap: 2, unreadable: 0 } })).toContain('1 file over 50 MB and 2 older sessions were skipped');
+  });
+
+  it('says how many sessions could not be read, and how to try them again', () => {
+    expect(skippedText({ tooBig: 0, overCap: 0, unreadable: 1 })).toBe("1 session couldn't be read (it may still be in use). Pick the folder again to try it.");
+    expect(skippedText({ tooBig: 0, overCap: 0, unreadable: 3 })).toBe("3 sessions couldn't be read (they may still be in use). Pick the folder again to try them.");
+    expect(skippedText({ tooBig: 1, overCap: 0, unreadable: 2 })).toBe(
+      "1 file over 50 MB was skipped. 2 sessions couldn't be read (they may still be in use). Pick the folder again to try them.",
+    );
+    expect(skippedText({ tooBig: 0, overCap: 0, unreadable: 0 })).toBe('');
   });
 
   it('shows progress, errors and Forget sessions once connected', () => {

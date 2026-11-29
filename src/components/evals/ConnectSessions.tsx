@@ -13,12 +13,19 @@ interface Props {
 
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
-/** "1 file over 50 MB and 2 older sessions were skipped.", or nothing when nothing was. */
-export function skippedText({ tooBig, overCap }: Skipped): string {
+/**
+ * "1 file over 50 MB and 2 older sessions were skipped.", then a line on sessions that could not be read,
+ * or nothing when nothing was skipped.
+ */
+export function skippedText({ tooBig, overCap, unreadable }: Skipped): string {
   const parts = [tooBig && `${plural(tooBig, 'file')} over ${MAX_BYTES / 2 ** 20} MB`, overCap && `${plural(overCap, 'older session')}`].filter(Boolean);
-  if (!parts.length) return '';
   const was = tooBig + overCap === 1 ? 'was' : 'were';
-  return `${parts.join(' and ')} ${was} skipped.${overCap ? ` Only the newest ${MAX_SESSIONS} are read.` : ''}`;
+  const left = parts.length ? `${parts.join(' and ')} ${was} skipped.${overCap ? ` Only the newest ${MAX_SESSIONS} are read.` : ''}` : '';
+  const one = unreadable === 1;
+  const unread = unreadable
+    ? `${plural(unreadable, 'session')} couldn't be read (${one ? 'it' : 'they'} may still be in use). Pick the folder again to try ${one ? 'it' : 'them'}.`
+    : '';
+  return [left, unread].filter(Boolean).join(' ');
 }
 
 /** Connect sessions: a folder picker for Claude Code's session logs, with where to find them. */

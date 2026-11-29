@@ -104,7 +104,8 @@ export function parseClaudeSession(main: string, subagents: RawLog[] = []): Trac
   subagents.forEach((raw, n) => {
     const subLog = lines(raw.text);
     const id = str(subLog.find((l) => str(l.agentId))?.agentId) ?? `agent-${n + 1}`;
-    all.push(...stepsOf(subLog, id, new Map()));
+    // a loop, not push(...steps): spreading a sub-agent's 100k+ steps as arguments overflows the stack
+    for (const step of stepsOf(subLog, id, new Map())) all.push(step);
     const meta = raw.meta ? parseJson(raw.meta) : undefined;
     const agent: SubAgent = { id };
     if (isObject(meta)) {

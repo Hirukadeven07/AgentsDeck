@@ -12,7 +12,7 @@ function memoryKv(): KeyValueStore {
 
 const browserLike = (store: TraceStore): TraceStore => ({ ...store, kind: 'browser' });
 const file = (name: string): PickedLog => ({ webkitRelativePath: `projects/x/${name}`, size: 1, lastModified: 1, text: async () => '' });
-const done = (ts = [trace([{ kind: 'user' }, { kind: 'assistant' }], { id: 'real-1' })]): Loader => async () => ({ traces: ts, skipped: { tooBig: 0, overCap: 0 } });
+const done = (ts = [trace([{ kind: 'user' }, { kind: 'assistant' }], { id: 'real-1' })]): Loader => async () => ({ traces: ts, skipped: { tooBig: 0, overCap: 0, unreadable: 0 } });
 
 function model(over: Partial<EvalsDeps> = {}) {
   return createEvals({ kv: memoryKv(), openStore: async () => browserLike(memoryStore()), load: done(), demo: async () => [], now: () => 1, ...over });
@@ -60,6 +60,13 @@ describe('createEvals', () => {
     expect(m.get().error).toBe(NONE_FOUND);
     expect(m.get().progress).toBeNull();
     expect(m.get().stored).toEqual([]);
+  });
+
+  it('does not say none were found when the sessions there could not be read', async () => {
+    const m = model({ load: async () => ({ traces: [], skipped: { tooBig: 0, overCap: 0, unreadable: 2 } }) });
+    await m.connect([file('a.jsonl')]);
+    expect(m.get().error).toBeNull();
+    expect(m.get().skipped?.unreadable).toBe(2);
   });
 
   it('forgets the sessions but keeps the reviews', async () => {

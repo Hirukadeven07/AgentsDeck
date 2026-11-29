@@ -4,26 +4,36 @@ import { groupSessions, type PickedLog, type SessionGroup, type Skipped } from '
 
 export type Progress = { done: number; total: number };
 
-/** The in-thread core: reads and parses each group in turn. Used by the worker, and as the fallback without one. */
-export async function parseGroups(groups: SessionGroup[], onProgress?: (p: Progress) => void): Promise<Trace[]> {
+export type Parsed = { traces: Trace[]; unreadable: number };
+
+/**
+ * The in-thread core: reads and parses each group in turn. Used by the worker, and as the fallback without one.
+ * A session that fails to read or parse (one still being written, a file gone since the pick) is skipped and
+ * counted, so one bad session never loses the rest.
+ */
+export async function parseGroups(groups: SessionGroup[], onProgress?: (p: Progress) => void): Promise<Parsed> {
   const traces: Trace[] = [];
   const total = groups.length;
   let done = 0;
+  let unreadable = 0;
+  onProgress?.({ done, total });
   for (const g of groups) {
-    const main = await g.main.text();
-    const subagents = await Promise.all(
-      g.subagents.map(async (s) => ({ text: await s.log.text(), meta: s.meta ? await s.meta.text() : undefined })),
-    );
-    const trace = parseClaudeSession(main, subagents);
-    if (trace) traces.push(trace);
+    try {
+      const main = await g.main.text();
+      const subagents = await Promise.all(
+        g.subagents.map(async (s) => ({ text: await s.log.text(), meta: s.meta ? await s.meta.text() : undefined })),
+      );
+      const trace = parseClaudeSession(main, subagents);
+      if (trace) traces.push(trace);
+    } catch {
+      unreadable++;
+    }
     onProgress?.({ done: ++done, total });
   }
-  if (total === 0) onProgress?.({ done: 0, total: 0 });
-  return traces;
+  return { traces, unreadable };
 }
 
-type WorkerMessage = ({ type: 'progress' } & Progress) | { type: 'done'; traces: Trace[] }
-  | { type: 'error'; message: string };
+type WorkerMessage = ({ type: 'progress' } & Progress) | ({ type: 'done' } & Parsed) | { type: 'error'; message: string };
 
 /** Parses the session logs among the picked files, in a Web Worker so the page stays responsive. */
 export async function loadSessions(
@@ -31,9 +41,12 @@ export async function loadSessions(
   onProgress?: (p: Progress) => void,
 ): Promise<{ traces: Trace[]; skipped: Skipped }> {
   const { groups, skipped } = groupSessions(files);
-  if (typeof Worker === 'undefined') return { traces: await parseGroups(groups, onProgress), skipped };
+  const parsed = typeof Worker === 'undefined' ? await parseGroups(groups, onProgress) : await inWorker(groups, onProgress);
+  return { traces: parsed.traces, skipped: { ...skipped, unreadable: parsed.unreadable } };
+}
 
-  const traces = await new Promise<Trace[]>((resolve, reject) => {
+function inWorker(groups: SessionGroup[], onProgress?: (p: Progress) => void): Promise<Parsed> {
+  return new Promise<Parsed>((resolve, reject) => {
     const worker = new Worker(new URL('./parse.worker.ts', import.meta.url), { type: 'module' });
     const finish = (fn: () => void) => {
       worker.terminate();
@@ -42,12 +55,11 @@ export async function loadSessions(
     worker.onmessage = (e: MessageEvent<WorkerMessage>) => {
       const msg = e.data;
       if (msg.type === 'progress') onProgress?.({ done: msg.done, total: msg.total });
-      else if (msg.type === 'done') finish(() => resolve(msg.traces));
+      else if (msg.type === 'done') finish(() => resolve({ traces: msg.traces, unreadable: msg.unreadable }));
       else finish(() => reject(new Error(msg.message)));
     };
     worker.onerror = (e) => finish(() => reject(new Error(e.message || 'Reading the session files failed.')));
     worker.onmessageerror = () => finish(() => reject(new Error('Reading the session files failed.')));
     worker.postMessage({ groups });
   });
-  return { traces, skipped };
 }

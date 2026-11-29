@@ -141,7 +141,8 @@ export function createEvals(deps: EvalsDeps) {
       try {
         const store = await start();
         const found = await deps.load(picked, (progress) => set({ progress }));
-        if (!found.traces.length) return set({ skipped: found.skipped, error: found.skipped.tooBig ? null : NONE_FOUND });
+        // sessions were there but skipped: the skipped line says why, so "none found" would be wrong
+        if (!found.traces.length) return set({ skipped: found.skipped, error: found.skipped.tooBig || found.skipped.unreadable ? null : NONE_FOUND });
         const merged = mergeTraces(s.stored, found.traces);
         set({ stored: merged, skipped: found.skipped });
         await store.save(merged).catch(() => set({ remembered: false }));
