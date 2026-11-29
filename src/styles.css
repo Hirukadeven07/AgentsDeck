@@ -314,6 +314,7 @@ button.chip { cursor: pointer; }
 .evals-keys dl div { display: flex; gap: 10px; align-items: baseline; }
 .evals-keys dt { min-width: 22px; }
 .evals-keys dd { margin: 0; }
+.evals-screen { display: grid; min-width: 0; scroll-margin-top: 12px; }
 .evals-files { display: grid; gap: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
 @media (hover: hover) { .evals-verdict:hover, .evals-chip:hover { border-color: var(--ink); } }
 @media (max-width: 920px) { .evals-trace { grid-template-columns: minmax(0, 1fr); } }

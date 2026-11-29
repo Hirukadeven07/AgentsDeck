@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { shortcutBlocked } from '../lib/keys';
-import { REVIEW_KEYS, reviewKey } from './hotkeys';
+import { dialogOpen, insideDialog, shortcutBlocked } from '../lib/keys';
+import { REVIEW_KEYS, reviewKey, reviewPress } from './hotkeys';
 
-const press = (over: Partial<Parameters<typeof shortcutBlocked>[0]> = {}) => ({
+const press = (over: Partial<Parameters<typeof shortcutBlocked>[0] & { key: string }> = {}) => ({
   key: '1',
   ctrlKey: false,
   metaKey: false,
@@ -58,5 +58,40 @@ describe('shortcutBlocked', () => {
 
   it('works outside a browser', () => {
     expect(shortcutBlocked(press())).toBe(false);
+  });
+});
+
+/** A stand-in element: `closest` answers for the selector the dialog check uses. */
+const el = (inDialog: boolean) => ({ closest: (sel: string) => (inDialog && sel.includes('aria-modal') ? {} : null) }) as unknown as EventTarget;
+
+describe('insideDialog and dialogOpen', () => {
+  it('finds a press inside an open dialog', () => {
+    expect(insideDialog(el(true))).toBe(true);
+    expect(insideDialog(el(false))).toBe(false);
+    expect(insideDialog(null)).toBe(false);
+    expect(insideDialog({} as EventTarget)).toBe(false);
+  });
+
+  it('finds an open dialog anywhere on the page', () => {
+    expect(dialogOpen({ querySelector: (sel: string) => (sel.includes('dialog[open]') ? {} : null) })).toBe(true);
+    expect(dialogOpen({ querySelector: () => null })).toBe(false);
+    expect(dialogOpen(undefined)).toBe(false);
+  });
+});
+
+describe('reviewPress', () => {
+  const key = (k: string, over: Partial<Parameters<typeof reviewPress>[0]> = {}) => ({ ...press({ key: k }), repeat: false, ...over });
+
+  it('reads a review key', () => {
+    expect(reviewPress(key('2'))).toBe('fail');
+    expect(reviewPress(key('n'))).toBe('next');
+    expect(reviewPress(key('x'))).toBeNull();
+  });
+
+  it('ignores a held key, a handled press and presses meant for a dialog', () => {
+    expect(reviewPress(key('2', { repeat: true }))).toBeNull();
+    expect(reviewPress(key('2', { defaultPrevented: true }))).toBeNull();
+    expect(reviewPress(key('1', { target: el(true) }))).toBeNull();
+    expect(reviewPress(key('d'), true)).toBeNull();
   });
 });

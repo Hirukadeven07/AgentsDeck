@@ -1,13 +1,20 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKey } from 'react';
-import { REVIEW_KEYS, reviewKey, type ReviewKey } from '../../evals/hotkeys';
-import type { FailureType, Review, Verdict } from '../../evals/reviews';
-import { shortcutBlocked } from '../../lib/keys';
+import { REVIEW_KEYS, reviewPress, type ReviewKey } from '../../evals/hotkeys';
+import { verdictReview, type FailureType, type Review, type Verdict } from '../../evals/reviews';
+import { dialogOpen } from '../../lib/keys';
 
 const VERDICTS: [Verdict, string, string][] = [
   ['pass', 'Pass', '1'],
   ['fail', 'Fail', '2'],
   ['defer', 'Defer', 'D'],
 ];
+
+export const NEEDS_VERDICT = 'Choose Pass, Fail or Defer to save this note.';
+
+/** The hint for a note or tags written before any verdict, which only a verdict saves; null when nothing is waiting. */
+export function unsavedHint(review: Review | undefined, note: string, tags: string[]): string | null {
+  return !review && (note.trim() || tags.length) ? NEEDS_VERDICT : null;
+}
 
 interface Props {
   review?: Review;
@@ -38,8 +45,8 @@ export function ReviewPanel({ review, types, position, total, done, onSave, onAd
   const canNext = position < total - 1;
   const move = (d: 1 | -1) => (d === 1 ? canNext : canPrev) && onMove(d);
 
-  // a verdict stamps the time; a later note or tag change keeps it, so the order of reviews stays the order they were judged
-  const decide = (verdict: Verdict) => onSave({ verdict, note, types: tags, at: Date.now() });
+  // a new verdict stamps the time; the same one again, or a note or tag change, keeps it, so reviews stay in the order they were judged
+  const decide = (verdict: Verdict) => onSave(verdictReview(review, verdict, note, tags, Date.now()));
   const keep = (patch: Partial<Review>) => review && onSave({ ...review, note, types: tags, ...patch });
   const saveNote = () => review && review.note !== note && keep({ note });
   const toggle = (id: string) => {
@@ -59,7 +66,8 @@ export function ReviewPanel({ review, types, position, total, done, onSave, onAd
   act.current = (k) => (k === 'next' ? move(1) : k === 'prev' ? move(-1) : k === 'help' ? setHelp((h) => !h) : decide(k));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const k = shortcutBlocked(e) ? null : reviewKey(e.key);
+      // not while the Connect dialog (or any other) is open over the tab: the review behind it is hidden
+      const k = reviewPress(e, dialogOpen());
       if (!k) return;
       e.preventDefault();
       act.current(k);
@@ -76,6 +84,7 @@ export function ReviewPanel({ review, types, position, total, done, onSave, onAd
     }
   };
   const label = VERDICTS.find(([v]) => v === review?.verdict)?.[1];
+  const hint = unsavedHint(review, note, tags);
 
   return (
     <section className="evals-card evals-review" aria-label="Review">
@@ -134,6 +143,11 @@ export function ReviewPanel({ review, types, position, total, done, onSave, onAd
           }}
         />
       </fieldset>
+      {hint && (
+        <p className="evals-hint" role="status">
+          {hint}
+        </p>
+      )}
 
       <details className="evals-keys" open={help} onToggle={(e) => setHelp(e.currentTarget.open)}>
         <summary>Keyboard shortcuts</summary>

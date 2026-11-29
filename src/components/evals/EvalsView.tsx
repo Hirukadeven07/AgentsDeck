@@ -21,14 +21,16 @@ const isDone = (api: EvalsApi, id: string) => !!api.evals.reviews[id] && api.eva
 export function EvalsView({ api, project }: { api: EvalsApi; project?: string }) {
   const [screen, setScreen] = useState<Screen>({ kind: 'overview' });
   const root = useRef<HTMLDivElement>(null);
-  // a new screen opens at its top, not wherever the last one was scrolled to (instant, so reduced-motion is respected)
+  const body = useRef<HTMLDivElement>(null);
+  // a new screen opens at its own top, not wherever the last one was scrolled to (instant, so reduced-motion is respected).
+  // Not the tab's top: on a phone that is the Connect box, with the session far below. The overview is the tab's home, so it goes to the top.
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {
       first.current = false;
       return;
     }
-    root.current?.scrollIntoView({ block: 'start' });
+    (screen.kind === 'overview' ? root : body).current?.scrollIntoView({ block: 'start' });
   }, [screen]);
   // null until someone picks, so the default follows the sessions as they load
   const [picked, setPicked] = useState<string | null>(null);
@@ -97,38 +99,40 @@ export function EvalsView({ api, project }: { api: EvalsApi; project?: string })
         </p>
       )}
 
-      {screen.kind === 'overview' ? (
-        <Overview
-          report={report}
-          demo={api.demo}
-          queueDone={queueDone}
-          queueSize={queue.length}
-          quiet={quietStreak(api.evals)}
-          evals={api.evals}
-          onCheck={(check) => setScreen({ kind: 'list', check })}
-          onReview={startReview}
-          onImport={api.importReviews}
-        />
-      ) : screen.kind === 'list' ? (
-        <Sessions
-          title={`Failed: ${CHECKS.find((c) => c.id === screen.check)?.name}`}
-          traces={failing(screen.check)}
-          api={api}
-          onOpen={open(screen)}
-          back={back}
-        />
-      ) : screen.kind === 'queue' ? (
-        <Sessions title="Review queue" traces={queue.flatMap((id) => shown.filter((t) => t.id === id))} api={api} onOpen={open(screen)} back={back} />
-      ) : (
-        <TraceScreen
-          api={api}
-          id={screen.id}
-          ids={idsOf(screen.from)}
-          backLabel={screen.from.kind === 'queue' ? 'Back to review queue' : 'Back to list'}
-          onBack={() => setScreen(screen.from)}
-          onOpen={open(screen.from)}
-        />
-      )}
+      <div className="evals-screen" ref={body}>
+        {screen.kind === 'overview' ? (
+          <Overview
+            report={report}
+            demo={api.demo}
+            queueDone={queueDone}
+            queueSize={queue.length}
+            quiet={quietStreak(api.evals)}
+            evals={api.evals}
+            onCheck={(check) => setScreen({ kind: 'list', check })}
+            onReview={startReview}
+            onImport={api.importReviews}
+          />
+        ) : screen.kind === 'list' ? (
+          <Sessions
+            title={`Failed: ${CHECKS.find((c) => c.id === screen.check)?.name}`}
+            traces={failing(screen.check)}
+            api={api}
+            onOpen={open(screen)}
+            back={back}
+          />
+        ) : screen.kind === 'queue' ? (
+          <Sessions title="Review queue" traces={queue.flatMap((id) => shown.filter((t) => t.id === id))} api={api} onOpen={open(screen)} back={back} />
+        ) : (
+          <TraceScreen
+            api={api}
+            id={screen.id}
+            ids={idsOf(screen.from)}
+            backLabel={screen.from.kind === 'queue' ? 'Back to review queue' : 'Back to list'}
+            onBack={() => setScreen(screen.from)}
+            onOpen={open(screen.from)}
+          />
+        )}
+      </div>
     </div>
   );
 }

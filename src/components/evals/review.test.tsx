@@ -2,12 +2,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { mockTraces } from '../../data/mock/traces';
 import { buildReport } from '../../evals/report';
-import { emptyEvals, exportEvals, setReview, type FailureType, type Review } from '../../evals/reviews';
+import { emptyEvals, exportEvals, setReview, verdictReview, type FailureType, type Review } from '../../evals/reviews';
 import { firstToReview, resultsOf, type EvalsApi } from '../../evals/useEvals';
 import { TraceScreen } from './EvalsView';
 import { Overview } from './Overview';
-import { NOT_AN_EXPORT, readReviews } from './ReviewFiles';
-import { ReviewPanel } from './ReviewPanel';
+import { NOT_AN_EXPORT, readReviews, replaceQuestion } from './ReviewFiles';
+import { NEEDS_VERDICT, ReviewPanel, unsavedHint } from './ReviewPanel';
 
 const noop = () => {};
 const types: FailureType[] = [
@@ -77,6 +77,15 @@ describe('ReviewPanel', () => {
     for (const what of ['Next session', 'Previous session', 'Pass', 'Fail', 'Defer', 'Show these shortcuts']) expect(html).toContain(what);
   });
 
+  it('says a note needs a verdict to be saved, only while it does', () => {
+    expect(NEEDS_VERDICT).toBe('Choose Pass, Fail or Defer to save this note.');
+    expect(unsavedHint(undefined, 'Opened the old config', [])).toBe(NEEDS_VERDICT);
+    expect(unsavedHint(undefined, '', ['gave-up'])).toBe(NEEDS_VERDICT);
+    expect(unsavedHint(undefined, '   ', [])).toBeNull();
+    expect(unsavedHint(rev('fail'), 'Opened the old config', [])).toBeNull();
+    expect(panel()).not.toContain(NEEDS_VERDICT);
+  });
+
   it('avoids the words the glossary rules out', () => {
     const text = panel(rev('fail')).replace(/<[^>]+>/g, ' ').toLowerCase();
     expect(text).not.toMatch(/\b(run|runs|span|dashboard)\b/);
@@ -91,6 +100,15 @@ describe('TraceScreen', () => {
     expect(html).toContain('Session 2 of 3');
     expect(html).toContain('1 of 3 reviewed');
     expect(html).toContain('What went wrong first?');
+  });
+});
+
+describe('verdictReview', () => {
+  it('stamps the time only when the verdict changes', () => {
+    const prev = rev('fail', { at: 5 });
+    expect(verdictReview(prev, 'fail', 'n', ['a'], 99)).toEqual({ verdict: 'fail', note: 'n', types: ['a'], at: 5 });
+    expect(verdictReview(prev, 'pass', 'n', [], 99).at).toBe(99);
+    expect(verdictReview(undefined, 'defer', '', [], 99)).toEqual({ verdict: 'defer', note: '', types: [], at: 99 });
   });
 });
 
@@ -119,5 +137,13 @@ describe('export and import', () => {
     expect(NOT_AN_EXPORT).toBe("That file isn't an AgentsDeck reviews export");
     expect(readReviews('{"hello":1}')).toBe(NOT_AN_EXPORT);
     expect(readReviews('not json')).toBe(NOT_AN_EXPORT);
+  });
+
+  it('asks before replacing reviews or failure types, and only then', () => {
+    const incoming = setReview(emptyEvals, 'a', rev('pass'));
+    expect(replaceQuestion(emptyEvals, incoming)).toBeNull();
+    expect(replaceQuestion(setReview(emptyEvals, 'b', rev('fail')), incoming)).toBe('Replace your 1 review with the 1 review in this file?');
+    const typed = { ...emptyEvals, types };
+    expect(replaceQuestion(typed, incoming)).toBe('Replace your 0 reviews and 2 failure types with the 1 review in this file?');
   });
 });

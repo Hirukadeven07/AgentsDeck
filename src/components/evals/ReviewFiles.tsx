@@ -24,6 +24,15 @@ function download(s: EvalsState) {
 
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
+/** What to ask before an import replaces what is here, or null when there are no reviews or failure types to lose. */
+export function replaceQuestion(here: EvalsState, incoming: EvalsState): string | null {
+  const reviews = Object.keys(here.reviews).length;
+  const types = here.types.length;
+  if (!reviews && !types) return null;
+  const mine = `${plural(reviews, 'review')}${types ? ` and ${plural(types, 'failure type')}` : ''}`;
+  return `Replace your ${mine} with the ${plural(Object.keys(incoming.reviews).length, 'review')} in this file?`;
+}
+
 /** Export reviews to a file and import them back, to back them up or move them to another browser. */
 export function ReviewFiles({ evals, onImport }: { evals: EvalsState; onImport(s: EvalsState): void }) {
   const input = useRef<HTMLInputElement>(null);
@@ -33,8 +42,9 @@ export function ReviewFiles({ evals, onImport }: { evals: EvalsState; onImport(s
   const pick = async (file: File) => {
     const read = readReviews(await file.text().catch(() => ''));
     if (typeof read === 'string') return setMessage({ error: true, text: read });
-    // an import replaces what is here, so ask before it overwrites reviews
-    if (have && !confirm(`Replace your ${plural(have, 'review')} with the ${plural(Object.keys(read.reviews).length, 'review')} in this file?`)) return;
+    // an import replaces what is here, so ask before it overwrites reviews or failure types
+    const ask = replaceQuestion(evals, read);
+    if (ask && !confirm(ask)) return;
     onImport(read);
     setMessage({ error: false, text: `Imported ${plural(Object.keys(read.reviews).length, 'review')}.` });
   };
