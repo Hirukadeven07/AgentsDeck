@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { KeyValueStore } from '../connect/remember';
-import type { PickedLog } from './sources/pick';
+import { MAX_SESSIONS, type PickedLog } from './sources/pick';
 import { memoryStore, type TraceStore } from './store';
 import { trace } from './testing';
 import { apiOf, createEvals, NONE_FOUND, type EvalsDeps, type Loader } from './useEvals';
@@ -67,6 +67,19 @@ describe('createEvals', () => {
     await m.connect([file('a.jsonl')]);
     expect(m.get().error).toBeNull();
     expect(m.get().skipped?.unreadable).toBe(2);
+  });
+
+  it('keeps at most the newest MAX_SESSIONS sessions when more are added', async () => {
+    const old = Array.from({ length: MAX_SESSIONS }, (_, n) => trace([{ kind: 'user' }], { id: `old-${n}`, endedAt: n }));
+    const fresh = Array.from({ length: 10 }, (_, n) => trace([{ kind: 'user' }], { id: `new-${n}`, endedAt: 10_000 + n }));
+    const stored = browserLike(memoryStore());
+    await stored.save(old);
+    const m = model({ openStore: async () => stored, load: done(fresh) });
+    await m.connect([file('a.jsonl')]);
+    expect(m.get().stored).toHaveLength(MAX_SESSIONS);
+    expect(m.get().stored[0].id).toBe('new-9');
+    expect(m.get().stored.some((t) => t.id === 'old-0')).toBe(false);
+    expect(await stored.load()).toHaveLength(MAX_SESSIONS);
   });
 
   it('forgets the sessions but keeps the reviews', async () => {

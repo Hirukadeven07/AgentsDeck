@@ -5,7 +5,7 @@ import { runChecks, type CheckResults } from './checks';
 import { addType as addTypeTo, loadEvals, saveEvals, setReview, type EvalsState, type Review } from './reviews';
 import { buildQueue } from './sample';
 import type { Progress } from './sources/load';
-import type { PickedLog, Skipped } from './sources/pick';
+import { MAX_SESSIONS, type PickedLog, type Skipped } from './sources/pick';
 import { mergeTraces, openStore, type TraceStore } from './store';
 import type { Trace } from './types';
 
@@ -164,7 +164,8 @@ export function createEvals(deps: EvalsDeps) {
         const found = await deps.load(picked, (progress) => set({ progress }));
         // sessions were there but skipped: the skipped line says why, so "none found" would be wrong
         if (!found.traces.length) return set({ skipped: found.skipped, error: found.skipped.tooBig || found.skipped.unreadable ? null : NONE_FOUND });
-        const merged = mergeTraces(s.stored, found.traces);
+        // newest first, so picking again and again never stores more than the newest MAX_SESSIONS
+        const merged = mergeTraces(s.stored, found.traces).slice(0, MAX_SESSIONS);
         set({ stored: merged, skipped: found.skipped });
         await store.save(merged).catch(() => set({ remembered: false }));
         if (!queueOf(s.evals.queue, merged).length) commit({ ...s.evals, queue: buildQueue(merged, results(merged), deps.now()) });

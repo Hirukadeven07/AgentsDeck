@@ -109,8 +109,11 @@ function firstPrompt(steps: Omit<Step, 'i'>[]): string {
   return steps.find((s) => s.kind === 'user' && s.agent === 'main' && s.text && !s.text.startsWith(CONTINUED))?.text ?? '';
 }
 
-/** The session as a Trace, or null when the log holds no prompt or reply to look at. */
-export function parseClaudeSession(main: string, subagents: RawLog[] = []): Trace | null {
+/**
+ * The session as a Trace, or null when the log holds no prompt or reply to look at.
+ * `fallbackId` (the log file's name) is the id when no line names the session.
+ */
+export function parseClaudeSession(main: string, subagents: RawLog[] = [], fallbackId = ''): Trace | null {
   const log = lines(main);
   const mainSteps = stepsOf(log, 'main', new Map());
   if (!mainSteps.some((s) => s.kind === 'user' || s.kind === 'assistant')) return null;
@@ -139,7 +142,7 @@ export function parseClaudeSession(main: string, subagents: RawLog[] = []): Trac
   const first = (key: string) => str(log.find((l) => str(l[key]))?.[key]);
   const model = str(log.map((l) => (isObject(l.message) ? l.message.model : undefined)).find((m) => str(m)));
   return {
-    id: first('sessionId') ?? '',
+    id: first('sessionId') ?? fallbackId,
     project: first('cwd') ?? '',
     title: first('aiTitle') ?? firstPrompt(steps),
     branch: first('gitBranch'),

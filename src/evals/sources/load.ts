@@ -23,7 +23,7 @@ export async function parseGroups(groups: SessionGroup[], onProgress?: (p: Progr
       const subagents = await Promise.all(
         g.subagents.map(async (s) => ({ text: await s.log.text(), meta: s.meta ? await s.meta.text() : undefined })),
       );
-      const trace = parseClaudeSession(main, subagents);
+      const trace = parseClaudeSession(main, subagents, g.id);
       if (trace) traces.push(trace);
     } catch {
       unreadable++;

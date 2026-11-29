@@ -25,8 +25,6 @@ const layerFromHash = (): ViewId => {
   const h = typeof location === 'undefined' ? '' : location.hash.slice(1);
   return isView(h) ? h : 'axon';
 };
-// shared with the review keys of the AI evals tab
-export { isTyping } from './lib/keys';
 const sameTarget =(a: OpenTarget | null, b: OpenTarget) => !!a && a.type === b.type && a.id === b.id;
 
 /**

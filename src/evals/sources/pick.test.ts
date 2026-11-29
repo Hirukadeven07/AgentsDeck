@@ -82,6 +82,12 @@ describe('parseGroups', () => {
     expect(unreadable).toBe(1);
   });
 
+  it('names a session after its file when its log names none', async () => {
+    const anon = (type: string, content: string) => JSON.stringify({ type, timestamp: '2026-01-01T00:00:00Z', message: { content } });
+    const groups = groupSessions([log(`p/${id(7)}.jsonl`, 10, 1, `${anon('user', 'hi')}\n${anon('assistant', 'hello')}`)]).groups;
+    expect((await parseGroups(groups)).traces[0].id).toBe(id(7));
+  });
+
   it('reports no progress steps beyond the start for an empty pick', async () => {
     const seen: { done: number; total: number }[] = [];
     await parseGroups([], (p) => seen.push(p));

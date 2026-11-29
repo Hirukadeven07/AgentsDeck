@@ -136,6 +136,13 @@ describe('parseClaudeSession', () => {
     expect(t.steps).toHaveLength(session().length + 1 + 200_000);
   });
 
+  it('takes the id from the file name when the log names no session', () => {
+    const anon = (sec: number, type: string, content: string) => ({ type, timestamp: at(sec), message: { content } });
+    const t = parseClaudeSession(jsonl(anon(1, 'user', 'hi'), anon(2, 'assistant', 'hello')), [], 'file-uuid')!;
+    expect(t.id).toBe('file-uuid');
+    expect(parseClaudeSession(jsonl(...session()), [], 'file-uuid')!.id).toBe(SID);
+  });
+
   it('returns null when there is no prompt or reply', () => {
     expect(parseClaudeSession(jsonl({ type: 'mode', mode: 'x' }, { type: 'mode', mode: 'y' }))).toBeNull();
   });
