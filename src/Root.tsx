@@ -2,23 +2,19 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { App } from './App';
 import { ProjectBar, type ProjectStatus } from './components/ProjectBar';
 import type { Connected } from './connect/connect';
-import { addressFor, forgetProject, loadProject, saveProject, startWith, type KeyValueStore } from './connect/remember';
+import { addressFor, forgetProject, loadProject, saveProject, startWith } from './connect/remember';
 import { mockData } from './data/mock';
+import { useEvals } from './evals/useEvals';
+import { browserStore } from './lib/browserStore';
 
 // the dialog brings every adapter and the YAML and TOML parsers, so it loads only when opened
 const ConnectDialog = lazy(() => import('./components/ConnectDialog').then((m) => ({ default: m.ConnectDialog })));
+// the evals screens load the first time the AI evals tab opens
+const EvalsView = lazy(() => import('./components/evals/EvalsView').then((m) => ({ default: m.EvalsView })));
 
-/** localStorage, or nothing when the browser blocks it (some private modes and embedded pages). */
-function browserStore(): KeyValueStore | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
-/** Which project the app shows: the demo team, or one the user connected. */
+/** Which project the app shows: the demo team, or one the user connected. Evals state lives here too, so it outlasts a project switch. */
 export function Root() {
+  const evals = useEvals();
   const store = useRef(browserStore()).current;
   const [start] = useState(() => startWith(location.href, store && loadProject(store)));
   const [project, setProject] = useState<Connected | null>(start.show);
@@ -54,6 +50,11 @@ export function Root() {
         key={project?.name ?? 'demo'}
         data={project?.data ?? mockData}
         project={project?.name}
+        evals={
+          <Suspense fallback={<p className="evals-wait">Opening AI evals…</p>}>
+            <EvalsView api={evals} project={project?.name} />
+          </Suspense>
+        }
         bar={
           <ProjectBar
             project={project}
