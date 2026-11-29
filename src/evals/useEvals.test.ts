@@ -82,6 +82,17 @@ describe('createEvals', () => {
     expect(await stored.load()).toHaveLength(MAX_SESSIONS);
   });
 
+  it('counts added sessions that are too old to keep, so the skipped line mentions them', async () => {
+    const recent = Array.from({ length: MAX_SESSIONS }, (_, n) => trace([{ kind: 'user' }], { id: `recent-${n}`, endedAt: 10_000 + n }));
+    const older = Array.from({ length: 3 }, (_, n) => trace([{ kind: 'user' }], { id: `older-${n}`, endedAt: n }));
+    const stored = browserLike(memoryStore());
+    await stored.save(recent);
+    const m = model({ openStore: async () => stored, load: done(older) });
+    await m.connect([file('a.jsonl')]);
+    expect(m.get().stored.some((t) => t.id.startsWith('older'))).toBe(false);
+    expect(m.get().skipped?.overCap).toBe(3);
+  });
+
   it('forgets the sessions but keeps the reviews', async () => {
     const kv = memoryKv();
     const m = model({ kv });

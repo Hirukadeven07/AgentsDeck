@@ -52,6 +52,19 @@ describe('buildQueue', () => {
     expect(new Set(q).size).toBe(100);
   });
 
+  it('leaves out sessions already reviewed', () => {
+    const { traces, results } = fixture(150);
+    const reviewed = new Set(buildQueue(traces, results, 1));
+    const next = buildQueue(traces, results, 2, (id) => reviewed.has(id));
+    expect(next).toHaveLength(50);
+    expect(next.some((id) => reviewed.has(id))).toBe(false);
+  });
+
+  it('is empty when every session is reviewed', () => {
+    const { traces, results } = fixture(20);
+    expect(buildQueue(traces, results, 1, () => true)).toEqual([]);
+  });
+
   it('counts a trace with no results as passing', () => {
     const { traces } = fixture(10);
     expect(buildQueue(traces, new Map(), 1)).toHaveLength(10);

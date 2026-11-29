@@ -60,11 +60,13 @@ export function firstToReview(queue: string[], reviews: Record<string, Review>):
 /** A pass or a fail: a deferred session still waits for its review. */
 export const isReviewed = (reviews: Record<string, Review>, id: string) => !!reviews[id] && reviews[id].verdict !== 'defer';
 
-/** Whether to offer a new review queue: the loaded queue is all reviewed, or loaded sessions are left out of it. */
+/**
+ * Whether to offer a new review queue: only when loaded sessions nobody has reviewed are left
+ * out of the current one. A new queue holds only those, so with none left it would be empty.
+ */
 export function offerNewQueue(queue: string[], traces: Trace[], reviews: Record<string, Review>): boolean {
-  if (!traces.length) return false;
   const queued = new Set(queue);
-  return queue.every((id) => isReviewed(reviews, id)) || traces.some((t) => !queued.has(t.id));
+  return traces.some((t) => !queued.has(t.id) && !isReviewed(reviews, t.id));
 }
 
 export const NEW_QUEUE_QUESTION = 'Start a new queue? Your reviews are kept.';
@@ -75,7 +77,7 @@ export function newQueueQuestion(queue: string[], reviews: Record<string, Review
   return done > 0 && done < queue.length ? NEW_QUEUE_QUESTION : null;
 }
 
-export const NONE_FOUND ='No Claude Code sessions in that folder. Pick the projects folder inside .claude.';
+export const NONE_FOUND = 'No Claude Code sessions in that folder. Pick the projects folder inside .claude.';
 
 export type Loader = (files: PickedLog[], onProgress: (p: Progress) => void) => Promise<{ traces: Trace[]; skipped: Skipped }>;
 
@@ -166,9 +168,13 @@ export function createEvals(deps: EvalsDeps) {
         if (!found.traces.length) return set({ skipped: found.skipped, error: found.skipped.tooBig || found.skipped.unreadable ? null : NONE_FOUND });
         // newest first, so picking again and again never stores more than the newest MAX_SESSIONS
         const merged = mergeTraces(s.stored, found.traces).slice(0, MAX_SESSIONS);
-        set({ stored: merged, skipped: found.skipped });
+        // picked sessions older than everything kept fall off the cap: count them, so the skipped line says so
+        const kept = new Set(merged.map((t) => t.id));
+        const cappedAway = found.traces.filter((t) => !kept.has(t.id)).length;
+        set({ stored: merged, skipped: { ...found.skipped, overCap: found.skipped.overCap + cappedAway } });
         await store.save(merged).catch(() => set({ remembered: false }));
-        if (!queueOf(s.evals.queue, merged).length) commit({ ...s.evals, queue: buildQueue(merged, results(merged), deps.now()) });
+        const reviews = s.evals.reviews;
+        if (!queueOf(s.evals.queue, merged).length) commit({ ...s.evals, queue: buildQueue(merged, results(merged), deps.now(), (id) => isReviewed(reviews, id)) });
       } catch (e) {
         set({ error: e instanceof Error && e.message ? e.message : 'Reading the session files failed.' });
       } finally {
@@ -193,7 +199,8 @@ export function createEvals(deps: EvalsDeps) {
 
     newQueue() {
       const ts = traces();
-      commit({ ...s.evals, queue: buildQueue(ts, results(ts), deps.now()) });
+      const reviews = s.evals.reviews;
+      commit({ ...s.evals, queue: buildQueue(ts, results(ts), deps.now(), (id) => isReviewed(reviews, id)) });
     },
 
     importReviews: (state: EvalsState) => commit(state),

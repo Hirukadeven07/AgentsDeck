@@ -190,7 +190,8 @@ export function TraceScreen({ api, id, ids, backLabel, onBack, onOpen }: TraceSc
         </button>
       </div>
       {t && results ? (
-        <TraceView trace={t} results={results}>
+        // keyed by session, so folds and tool details opened in one session start closed in the next
+        <TraceView key={id} trace={t} results={results}>
           <ReviewPanel
             key={id}
             review={api.evals.reviews[id]}
