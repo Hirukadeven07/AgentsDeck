@@ -79,3 +79,50 @@ describe('quietStreak', () => {
     expect(quietStreak(state([rev('fail', ['a'], 1), rev('fail', ['a'], 2), rev('fail', ['c'], 3)]))).toBe(0);
   });
 });
+
+describe('malformed saved data', () => {
+  const good = { verdict: 'fail', note: 'n', types: ['a'], at: 1 };
+  const dirty = {
+    reviews: {
+      ok: good,
+      nul: null,
+      noTypes: { verdict: 'fail', note: '', at: 1 },
+      badType: { ...good, types: ['a', 1] },
+      badVerdict: { ...good, verdict: 'maybe' },
+      badNote: { ...good, note: 5 },
+      badAt: { ...good, at: Number.NaN },
+    },
+    types: [null, { id: 'a', name: 'A', description: 'd' }, { id: 'b', name: 5 }, { id: 'c', name: '' }, { id: 7, name: 'x' }],
+    queue: ['q', 1, {}],
+  };
+  const clean: EvalsState = { reviews: { ok: good as Review }, types: [{ id: 'a', name: 'A', description: 'd' }], queue: ['q'] };
+  const text = (state: unknown) => JSON.stringify({ v: 1, state });
+
+  it('drops bad entries when loading and importing', () => {
+    const store = memory();
+    store.setItem('agentsdeck:evals', text(dirty));
+    expect(loadEvals(store)).toEqual(clean);
+    expect(importEvals(text(dirty))).toEqual(clean);
+  });
+
+  it('rejects a wrong top level', () => {
+    const store = memory();
+    for (const bad of [{ ...dirty, reviews: [] }, { ...dirty, reviews: null }, { ...dirty, types: {} }, { ...dirty, queue: 'x' }, null]) {
+      store.setItem('agentsdeck:evals', text(bad));
+      expect(loadEvals(store)).toEqual(emptyEvals);
+      expect(importEvals(text(bad))).toBeNull();
+    }
+  });
+
+  it('does not hand out the shared empty state', () => {
+    expect(loadEvals(memory())).not.toBe(emptyEvals);
+  });
+});
+
+describe('addType with a blank name', () => {
+  it('returns the state unchanged and an empty id', () => {
+    const r = addType(emptyEvals, '   ');
+    expect(r.state).toBe(emptyEvals);
+    expect(r.id).toBe('');
+  });
+});
