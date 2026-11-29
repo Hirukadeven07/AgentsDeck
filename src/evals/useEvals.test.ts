@@ -74,6 +74,16 @@ describe('createEvals', () => {
     expect(model({ kv }).get().evals.reviews['real-1']?.note).toBe('wrong file');
   });
 
+  it('replaces the reviews with imported ones and keeps them after a reload', () => {
+    const kv = memoryKv();
+    const m = model({ kv });
+    m.review('old', { verdict: 'pass', note: '', types: [], at: 1 });
+    const imported = { reviews: { a: { verdict: 'fail' as const, note: 'gave up', types: ['gave-up'], at: 2 } }, types: [{ id: 'gave-up', name: 'Gave up' }], queue: ['a'] };
+    m.importReviews(imported);
+    expect(m.get().evals).toEqual(imported);
+    expect(model({ kv }).get().evals).toEqual(imported);
+  });
+
   it('shows the demo sessions only after the stored ones loaded', async () => {
     const stored = browserLike(memoryStore());
     await stored.save([trace([], { id: 'kept' })]);
