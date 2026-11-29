@@ -15,7 +15,7 @@ export function projectsOf(traces: Trace[]): string[] {
 /** Whether a session's folder is the connected project (`owner/repo` or a folder name): last parts compared, ignoring case. */
 export function projectMatches(cwd: string, project: string): boolean {
   const a = projectName(cwd).toLowerCase();
-  const b = (project.split('/').filter(Boolean).at(-1) ?? '').toLowerCase();
+  const b = projectName(project).toLowerCase();
   return a !== '' && a === b;
 }
 

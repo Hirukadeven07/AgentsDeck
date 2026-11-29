@@ -1,9 +1,8 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CHECKS, type CheckId } from '../../evals/checks';
 import { projectMatches, projectName, projectsOf } from '../../evals/project';
 import { buildReport } from '../../evals/report';
 import { quietStreak } from '../../evals/reviews';
-import { QUEUE_SIZE } from '../../evals/sample';
 import { queueOf, type EvalsApi } from '../../evals/useEvals';
 import type { Trace } from '../../evals/types';
 import { ConnectSessions } from './ConnectSessions';
@@ -26,9 +25,15 @@ export function EvalsView({ api, project }: { api: EvalsApi; project?: string })
   const shown = useMemo(() => (filter ? api.traces.filter((t) => projectName(t.project) === filter) : api.traces), [api.traces, filter]);
   const report = useMemo(() => buildReport(shown, api.results, api.evals), [shown, api.results, api.evals]);
 
-  const queue = queueOf(api.evals.queue, api.traces);
+  // one review queue across all projects, always picked, so the counts below are real; a filter shows its share of it
+  const queued = queueOf(api.evals.queue, api.traces);
+  const { newQueue } = api;
+  const noQueue = api.traces.length > 0 && queued.length === 0;
+  useEffect(() => {
+    if (noQueue) newQueue();
+  }, [noQueue, newQueue]);
+  const queue = queueOf(queued, shown);
   const queueDone = queue.filter((id) => api.evals.reviews[id] && api.evals.reviews[id].verdict !== 'defer').length;
-  const queueSize = queue.length || Math.min(QUEUE_SIZE, api.traces.length);
 
   // the stored and demo sessions are still loading
   if (api.demo && !api.traces.length && !api.error) return <p className="evals-wait">Opening AI evals…</p>;
@@ -42,7 +47,7 @@ export function EvalsView({ api, project }: { api: EvalsApi; project?: string })
   return (
     <div className="evals">
       <div className="evals-top">
-        <p className="evals-count">
+        <p className="evals-count" aria-live="polite">
           {plural(api.traces.length, 'session')} from {plural(projects.length, 'project')}
         </p>
         <label className="evals-filter">
@@ -71,13 +76,10 @@ export function EvalsView({ api, project }: { api: EvalsApi; project?: string })
           report={report}
           demo={api.demo}
           queueDone={queueDone}
-          queueSize={queueSize}
+          queueSize={queue.length}
           quiet={quietStreak(api.evals)}
           onCheck={(check) => setScreen({ kind: 'list', check })}
-          onReview={() => {
-            if (!queue.length) api.newQueue();
-            setScreen({ kind: 'queue' });
-          }}
+          onReview={() => setScreen({ kind: 'queue' })}
         />
       ) : screen.kind === 'list' ? (
         <Sessions
@@ -86,7 +88,7 @@ export function EvalsView({ api, project }: { api: EvalsApi; project?: string })
           back={back}
         />
       ) : (
-        <Sessions title="Review queue" traces={api.traces.filter((t) => queue.includes(t.id))} back={back} />
+        <Sessions title="Review queue" traces={queue.flatMap((id) => shown.filter((t) => t.id === id))} back={back} />
       )}
     </div>
   );

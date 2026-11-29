@@ -88,6 +88,9 @@ describe('ConnectSessions', () => {
   it('shows progress, errors and Forget sessions once connected', () => {
     const html = connect({ demo: false, progress: { done: 120, total: 500 }, error: 'No sessions found.' });
     expect(html).toContain('Reading 120 of 500 sessions…');
+    // screen readers get coarse steps, not every file
+    expect(html).toMatch(/aria-live="polite">Reading sessions, 20% done</);
+    expect(html).not.toMatch(/aria-live="polite">[^<]*Reading 120/);
     expect(html).toContain('No sessions found.');
     expect(html).toContain('Forget sessions');
   });
@@ -114,6 +117,12 @@ describe('EvalsView', () => {
     expect(html).not.toContain('Demo data');
   });
 
+  it('counts only the filtered project’s share of the review queue', () => {
+    const evals = { ...emptyEvals, queue: ['demo-01', 'demo-02', 'demo-03', 'gone'] };
+    expect(renderToStaticMarkup(<EvalsView api={api({ evals })} project="acme/shop-web" />)).toContain('0 of 1 session reviewed');
+    expect(renderToStaticMarkup(<EvalsView api={api({ evals })} />)).toContain('0 of 3 sessions reviewed');
+  });
+
   it('shows all projects when the connected project has no sessions', () => {
     const html = renderToStaticMarkup(<EvalsView api={api()} project="acme/elsewhere" />);
     expect(html).toMatch(/<option value="" selected="">All projects/);
@@ -124,6 +133,7 @@ describe('projectMatches', () => {
   it('matches on the last folder, ignoring case', () => {
     expect(projectMatches('C:\\Projectss\\AgentDesk', 'Hirukadeven07/AgentDesk')).toBe(true);
     expect(projectMatches('/home/a/shop', 'acme/shop-api')).toBe(false);
+    expect(projectMatches('/home/a/shop', 'C:\\work\\Shop')).toBe(true);
   });
 });
 

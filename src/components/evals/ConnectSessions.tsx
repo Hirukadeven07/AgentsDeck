@@ -46,7 +46,9 @@ export function ConnectSessions({ demo, progress, skipped, error, onFiles, onFor
           multiple
           hidden
           onChange={(e) => {
+            // onFiles must copy the list straight away: clearing the value below empties this same FileList
             if (e.target.files?.length) onFiles(e.target.files);
+            // cleared so picking the same folder again still counts as a change
             e.target.value = '';
           }}
         />
@@ -57,10 +59,12 @@ export function ConnectSessions({ demo, progress, skipped, error, onFiles, onFor
         never uploaded.
       </p>
       <p className="evals-note evals-phone">Session logs are on your computer, so connect them from there.</p>
-      <div aria-live="polite">
-        {progress && <p className="evals-busy">{progress.total ? `Reading ${progress.done} of ${plural(progress.total, 'session')}…` : 'Finding sessions…'}</p>}
-        {skip && <p className="evals-note">{skip}</p>}
-      </div>
+      {progress && <p className="evals-busy">{progress.total ? `Reading ${progress.done} of ${plural(progress.total, 'session')}…` : 'Finding sessions…'}</p>}
+      {/* screen readers hear progress in steps of a tenth, not once per file */}
+      <p className="evals-sr" aria-live="polite">
+        {progress && (progress.total ? `Reading sessions, ${Math.floor((progress.done / progress.total) * 10) * 10}% done` : 'Finding sessions')}
+      </p>
+      <div aria-live="polite">{skip && <p className="evals-note">{skip}</p>}</div>
       {error && (
         <p className="evals-error" role="alert">
           {error}

@@ -1,16 +1,19 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import type { KeyValueStore } from '../connect/remember';
 import { browserStore } from '../lib/browserStore';
 import { runChecks, type CheckResults } from './checks';
 import { addType as addTypeTo, loadEvals, saveEvals, setReview, type EvalsState, type Review } from './reviews';
 import { buildQueue } from './sample';
 import type { Progress } from './sources/load';
-import type { Skipped } from './sources/pick';
+import type { PickedLog, Skipped } from './sources/pick';
 import { mergeTraces, openStore, type TraceStore } from './store';
 import type { Trace } from './types';
 
 /**
  * Everything the AI evals tab works from: the sessions (demo ones until some are connected),
  * their check results, and the person's reviews. Lives in Root, so it outlasts a project switch.
+ * The logic is a plain object (`createEvals`) with its browser parts passed in, so tests need no browser;
+ * `useEvals` only subscribes React to it.
  */
 
 export interface EvalsApi {
@@ -44,111 +47,154 @@ export function queueOf(queue: string[], traces: Trace[]): string[] {
   return queue.filter((id) => loaded.has(id));
 }
 
-const NONE_FOUND = 'No Claude Code sessions in that folder. Pick the projects folder inside .claude.';
+export const NONE_FOUND = 'No Claude Code sessions in that folder. Pick the projects folder inside .claude.';
 
-export function useEvals(): EvalsApi {
-  const kv = useRef(browserStore()).current;
-  const [evals, setEvals] = useState<EvalsState>(() => (kv ? loadEvals(kv) : { reviews: {}, types: [], queue: [] }));
-  const evalsRef = useRef(evals);
-  const [stored, setStored] = useState<Trace[]>([]);
-  const [demoTraces, setDemoTraces] = useState<Trace[]>([]);
-  const storedRef = useRef(stored);
-  const [remembered, setRemembered] = useState(kv !== null);
-  const [progress, setProgress] = useState<Progress | null>(null);
-  const [skipped, setSkipped] = useState<Skipped | null>(null);
-  const [error, setError] = useState<string | null>(null);
+export type Loader = (files: PickedLog[], onProgress: (p: Progress) => void) => Promise<{ traces: Trace[]; skipped: Skipped }>;
+
+/** What the browser provides; tests pass fakes. */
+export interface EvalsDeps {
+  kv: KeyValueStore | null;
+  openStore(): Promise<TraceStore>;
+  load: Loader;
+  demo(): Promise<Trace[]>;
+  now(): number;
+}
+
+export interface EvalsSnapshot {
+  stored: Trace[];
+  demoTraces: Trace[];
+  evals: EvalsState;
+  remembered: boolean;
+  progress: Progress | null;
+  skipped: Skipped | null;
+  error: string | null;
+}
+
+export type Evals = ReturnType<typeof createEvals>;
+
+export function createEvals(deps: EvalsDeps) {
+  let s: EvalsSnapshot = {
+    stored: [],
+    demoTraces: [],
+    evals: deps.kv ? loadEvals(deps.kv) : { reviews: {}, types: [], queue: [] },
+    remembered: deps.kv !== null,
+    progress: null,
+    skipped: null,
+    error: null,
+  };
+  const subs = new Set<() => void>();
+  const set = (patch: Partial<EvalsSnapshot>) => {
+    s = { ...s, ...patch };
+    subs.forEach((f) => f());
+  };
+  const commit = (evals: EvalsState) => set(deps.kv && saveEvals(evals, deps.kv) ? { evals } : { evals, remembered: false });
+
+  let cache: { traces: Trace[]; results: Map<string, CheckResults> } | null = null;
+  const results = (traces: Trace[]) => {
+    if (cache?.traces !== traces) cache = { traces, results: resultsOf(traces) };
+    return cache.results;
+  };
+  const traces = () => (s.stored.length ? s.stored : s.demoTraces);
+
   // resolves once the store is open and its sessions are loaded, so a connect never saves over them
-  const ready = useRef<Promise<TraceStore> | null>(null);
-
-  const keep = useCallback((ts: Trace[]) => {
-    storedRef.current = ts;
-    setStored(ts);
-  }, []);
-
-  const commit = useCallback(
-    (next: EvalsState) => {
-      evalsRef.current = next;
-      setEvals(next);
-      if (!kv || !saveEvals(next, kv)) setRemembered(false);
-    },
-    [kv],
-  );
-
-  useEffect(() => {
-    if (ready.current) return;
-    ready.current = openStore().then(async (store) => {
-      if (store.kind === 'memory') setRemembered(false);
+  let ready: Promise<TraceStore> | null = null;
+  const start = () => {
+    if (ready) return ready;
+    ready = deps.openStore().then(async (store) => {
+      if (store.kind === 'memory') set({ remembered: false });
       try {
         const saved = await store.load();
-        if (saved.length) keep(mergeTraces(saved, storedRef.current));
+        if (saved.length) set({ stored: mergeTraces(saved, s.stored) });
       } catch {
-        setRemembered(false);
+        set({ remembered: false });
       }
       return store;
     });
-    // the demo sessions load beside the store, and show only once it is clear none are stored
-    Promise.all([ready.current, import('../data/mock/traces')])
-      .then(([, m]) => setDemoTraces(m.mockTraces))
-      .catch(() => setError('The demo sessions did not load. Reload the page to try again.'));
-  }, [keep]);
+    // the demo sessions show only once it is clear none are stored
+    Promise.all([ready, deps.demo()])
+      .then(([, demoTraces]) => set({ demoTraces }))
+      .catch(() => set({ error: 'The demo sessions did not load. Reload the page to try again.' }));
+    return ready;
+  };
 
-  const demo = stored.length === 0;
-  const traces = demo ? demoTraces : stored;
-  const results = useMemo(() => resultsOf(traces), [traces]);
+  return {
+    start,
+    get: () => s,
+    subscribe(f: () => void) {
+      subs.add(f);
+      return () => void subs.delete(f);
+    },
+    traces,
+    results,
 
-  const connect = useCallback(
-    async (files: FileList) => {
-      setError(null);
-      setSkipped(null);
-      setProgress({ done: 0, total: 0 });
+    async connect(files: Iterable<PickedLog> | ArrayLike<PickedLog>) {
+      // copy first, before any await: the page clears the file input right after this call, which empties the same FileList
+      const picked = Array.from(files);
+      set({ error: null, skipped: null, progress: { done: 0, total: 0 } });
       try {
-        // the parser loads only when someone connects sessions
-        const [{ loadSessions }, store] = await Promise.all([import('./sources/load'), ready.current ?? openStore()]);
-        const found = await loadSessions(Array.from(files), setProgress);
-        setSkipped(found.skipped);
-        if (!found.traces.length) {
-          if (!found.skipped.tooBig) setError(NONE_FOUND);
-          return;
-        }
-        const merged = mergeTraces(storedRef.current, found.traces);
-        keep(merged);
-        await store.save(merged).catch(() => setRemembered(false));
-        if (!queueOf(evalsRef.current.queue, merged).length) {
-          commit({ ...evalsRef.current, queue: buildQueue(merged, resultsOf(merged), Date.now()) });
-        }
+        const store = await start();
+        const found = await deps.load(picked, (progress) => set({ progress }));
+        if (!found.traces.length) return set({ skipped: found.skipped, error: found.skipped.tooBig ? null : NONE_FOUND });
+        const merged = mergeTraces(s.stored, found.traces);
+        set({ stored: merged, skipped: found.skipped });
+        await store.save(merged).catch(() => set({ remembered: false }));
+        if (!queueOf(s.evals.queue, merged).length) commit({ ...s.evals, queue: buildQueue(merged, results(merged), deps.now()) });
       } catch (e) {
-        setError(e instanceof Error && e.message ? e.message : 'Reading the session files failed.');
+        set({ error: e instanceof Error && e.message ? e.message : 'Reading the session files failed.' });
       } finally {
-        setProgress(null);
+        set({ progress: null });
       }
     },
-    [keep, commit],
-  );
 
-  const forget = useCallback(async () => {
-    // wait for the first load, or it would bring the sessions back after they were cleared
-    const store = await (ready.current ?? openStore());
-    keep([]);
-    setSkipped(null);
-    setError(null);
-    await store.clear().catch(() => setRemembered(false));
-  }, [keep]);
+    async forget() {
+      // wait for the first load, or it would bring the sessions back after they were cleared
+      const store = await start();
+      set({ stored: [], skipped: null, error: null });
+      await store.clear().catch(() => set({ remembered: false }));
+    },
 
-  const review = useCallback((traceId: string, r: Review) => commit(setReview(evalsRef.current, traceId, r)), [commit]);
+    review: (traceId: string, r: Review) => commit(setReview(s.evals, traceId, r)),
 
-  const addType = useCallback(
-    (name: string) => {
-      const { state, id } = addTypeTo(evalsRef.current, name);
-      if (state !== evalsRef.current) commit(state);
+    addType(name: string) {
+      const { state, id } = addTypeTo(s.evals, name);
+      if (state !== s.evals) commit(state);
       return id;
     },
-    [commit],
-  );
 
-  const newQueue = useCallback(
-    () => commit({ ...evalsRef.current, queue: buildQueue(traces, results, Date.now()) }),
-    [commit, traces, results],
-  );
+    newQueue() {
+      const ts = traces();
+      commit({ ...s.evals, queue: buildQueue(ts, results(ts), deps.now()) });
+    },
+  };
+}
 
-  return { traces, demo, results, evals, remembered, progress, skipped, error, connect, forget, review, addType, newQueue };
+const browserDeps = (): EvalsDeps => ({
+  kv: browserStore(),
+  openStore,
+  // the parser loads only when someone connects sessions
+  load: async (files, onProgress) => (await import('./sources/load')).loadSessions(files, onProgress),
+  demo: async () => (await import('../data/mock/traces')).mockTraces,
+  now: Date.now,
+});
+
+export function useEvals(): EvalsApi {
+  const [model] = useState(() => createEvals(browserDeps()));
+  const s = useSyncExternalStore(model.subscribe, model.get, model.get);
+  useEffect(() => void model.start(), [model]);
+  const traces = s.stored.length ? s.stored : s.demoTraces;
+  return {
+    traces,
+    demo: !s.stored.length,
+    results: model.results(traces),
+    evals: s.evals,
+    remembered: s.remembered,
+    progress: s.progress,
+    skipped: s.skipped,
+    error: s.error,
+    connect: model.connect,
+    forget: model.forget,
+    review: model.review,
+    addType: model.addType,
+    newQueue: model.newQueue,
+  };
 }
