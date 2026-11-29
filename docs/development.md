@@ -129,14 +129,14 @@ trace source ──▶ Trace ──▶ checks ──▶ report and review queue 
 src/evals/
   types.ts            Trace and Step: the one shape every source produces
   sources/pick.ts     Finds session logs in a picked folder by path and size: newest 500, files over 50 MB skipped
-  sources/claudeCode.ts, parse.worker.ts, load.ts   Parse Claude Code logs into Trace, in a Web Worker
+  sources/claudeCode.ts, parse.worker.ts, load.ts   Parse Claude Code logs into Trace, in a Web Worker; a session that fails to read is skipped and counted
   store.ts            Keeps trimmed Traces in IndexedDB (agentsdeck-evals)
   checks.ts           CHECKS: the process checks
   report.ts           Pass-all rate, per-check counts, the Hotspot table, failure types
   sample.ts           The review queue: failing, longest, then random, up to 100
   reviews.ts          Reviews and failure types in localStorage (agentsdeck:evals), export and import
   hotkeys.ts          The review keys
-  useEvals.ts         The hook the tab reads
+  useEvals.ts         The hook the tab reads; nothing loads until the tab calls start()
   testing.ts          trace(): builds a Trace for tests
 src/components/evals/ The tab's screens
 src/data/mock/traces.ts  The demo sessions
@@ -144,7 +144,7 @@ src/data/mock/traces.ts  The demo sessions
 
 ### Adding a check
 
-1. **Write it.** Add an entry to `CHECKS` in `src/evals/checks.ts`, and its id to `CheckId`. `run(t)` takes one Trace and returns `{ pass, why }`, plus the index of the first failing step when it fails.
+1. **Write it.** Add an entry to `CHECKS` in `src/evals/checks.ts`, and its id to `CheckId`. Its `name` is its label in the UI, so write it as the person reads it, such as *A tool call failed*. `run(t)` takes one Trace and returns `{ pass, why }`, plus the index of the first failing step when it fails. `why` is shown beside the session as a button to that step.
 2. **Test it.** Write tests in `src/evals/checks.test.ts`. Build traces with `trace()` from `src/evals/testing.ts`.
 3. **Show it in the demo.** Make at least one demo trace in `src/data/mock/traces.ts` fail it, so the tab has something to show before anyone connects their logs.
 
