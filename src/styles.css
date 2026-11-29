@@ -283,7 +283,7 @@ button.chip { cursor: pointer; }
 .evals-step p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .evals-step.is-user { background: var(--bg); }
 .evals-step.is-sub { margin-left: 20px; border-style: dashed; }
-.evals-step.is-error { border-color: #ecc7c1; background: #fbeeec; }
+.evals-step.is-error { border-color: color-mix(in srgb, #d9534f 60%, var(--line)); background: color-mix(in srgb, #d9534f 14%, var(--surface)); }
 .evals-step.is-first-failure { border: 2px solid var(--ink); }
 .evals-step summary { cursor: pointer; overflow-wrap: anywhere; }
 .evals-step pre { margin: 6px 0 0; font: 400 12px var(--f-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }

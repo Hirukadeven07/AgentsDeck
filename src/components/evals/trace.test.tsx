@@ -98,6 +98,17 @@ describe('TraceView', () => {
     expect(open).toContain('is-first-failure');
   });
 
+  it('numbers steps from 1', () => {
+    expect(html).toContain('>1 · You<');
+  });
+
+  it('does not mount a folded run until it is opened', () => {
+    const tools = Array.from({ length: 20 }, (_, i) => ({ kind: 'tool_call' as const, tool: 'Bash', text: `cmd-${i}` }));
+    const out = renderToStaticMarkup(<TraceView trace={trace(tools)} results={pass} />);
+    expect(out).toContain('Show 20 tool steps');
+    expect(out).not.toContain('cmd-3');
+  });
+
   it('avoids the words the glossary rules out', () => {
     const text = html.replace(/<[^>]+>/g, ' ').toLowerCase();
     expect(text).not.toMatch(/\b(run|runs|span|dashboard)\b/);

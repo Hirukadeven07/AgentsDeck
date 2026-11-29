@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { CHECKS, type CheckResults } from '../../evals/checks';
 import { toolLabel } from '../../evals/project';
 import { firstFailure } from '../../evals/report';
@@ -8,6 +8,19 @@ import type { Step, Trace } from '../../evals/types';
 const FOLD_AT = 8;
 const isTool = (s: Step) => s.kind === 'tool_call' || s.kind === 'tool_result';
 const summary = (text: string) => (text.length > 120 ? `${text.slice(0, 120).replace(/\s+/g, ' ')}…` : text.replace(/\s+/g, ' '));
+
+/** A folded run: its rows mount only once it is opened, so thousands of tool steps cost nothing until asked for. */
+function Fold({ steps, children }: { steps: Step[]; children: () => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li className="evals-fold">
+      <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <summary>Show {steps.length} tool steps</summary>
+        {open && <ol className="evals-steps">{children()}</ol>}
+      </details>
+    </li>
+  );
+}
 
 function StepRow({ step, type, first }: { step: Step; type?: string; first: boolean }) {
   const cls = ['evals-step', `is-${step.kind.replace('_', '-')}`];
@@ -23,7 +36,7 @@ function StepRow({ step, type, first }: { step: Step; type?: string; first: bool
         {label}
         <details>
           <summary>
-            <b>{name}</b> <span>{step.kind === 'tool_call' ? summary(step.text) : step.isError ? 'Error result' : 'Result'}</span>
+            <small className="evals-who">{step.i + 1}</small> <b>{name}</b> <span>{step.kind === 'tool_call' ? summary(step.text) : step.isError ? 'Error result' : 'Result'}</span>
           </summary>
           <pre>{step.text}</pre>
         </details>
@@ -33,7 +46,7 @@ function StepRow({ step, type, first }: { step: Step; type?: string; first: bool
   return (
     <li className={cls.join(' ')} id={`step-${step.i}`}>
       {label}
-      <small className="evals-who">{step.kind === 'user' ? 'You' : 'Agent'}</small>
+      <small className="evals-who">{step.i + 1} · {step.kind === 'user' ? 'You' : 'Agent'}</small>
       <p>{step.text}</p>
     </li>
   );
@@ -59,14 +72,11 @@ export function TraceView({ trace, results, children }: { trace: Trace; results:
       <ol className="evals-steps">
         {groups.map((g) =>
           isTool(g[0]) && g.length > FOLD_AT && !g.some((s) => s.i === first) ? (
-            <li key={g[0].i} className="evals-fold">
-              <details>
-                <summary>Show {g.length} tool steps</summary>
-                <ol className="evals-steps">{rows(g)}</ol>
-              </details>
-            </li>
+            <Fold key={g[0].i} steps={g}>
+              {() => rows(g)}
+            </Fold>
           ) : (
-            rows(g)
+            <Fragment key={g[0].i}>{rows(g)}</Fragment>
           ),
         )}
       </ol>

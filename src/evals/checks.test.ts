@@ -13,7 +13,7 @@ describe('tool-error', () => {
     ]));
     expect(r.pass).toBe(false);
     expect(r.step).toBe(1);
-    expect(r.why).not.toBe('');
+    expect(r.why).toContain('at step 2.');
   });
   it('ignores rejections and sub-agent errors', () => {
     const r = run('tool-error', trace([

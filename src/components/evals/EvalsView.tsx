@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CHECKS, type CheckId } from '../../evals/checks';
 import { projectMatches, projectName, projectsOf } from '../../evals/project';
 import { buildReport } from '../../evals/report';
@@ -18,6 +18,16 @@ const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? o
 /** The AI evals tab. `project` is the connected project's name, which the project filter starts on when it has sessions. */
 export function EvalsView({ api, project }: { api: EvalsApi; project?: string }) {
   const [screen, setScreen] = useState<Screen>({ kind: 'overview' });
+  const root = useRef<HTMLDivElement>(null);
+  // a new screen opens at its top, not wherever the last one was scrolled to (instant, so reduced-motion is respected)
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    root.current?.scrollIntoView({ block: 'start' });
+  }, [screen]);
   // null until someone picks, so the default follows the sessions as they load
   const [picked, setPicked] = useState<string | null>(null);
 
@@ -49,7 +59,7 @@ export function EvalsView({ api, project }: { api: EvalsApi; project?: string })
   const open = (from: Screen) => (id: string) => setScreen({ kind: 'trace', id, from });
 
   return (
-    <div className="evals">
+    <div className="evals" ref={root}>
       <div className="evals-top">
         <p className="evals-count" aria-live="polite">
           {plural(api.traces.length, 'session')} from {plural(projects.length, 'project')}
@@ -96,7 +106,7 @@ export function EvalsView({ api, project }: { api: EvalsApi; project?: string })
       ) : screen.kind === 'queue' ? (
         <Sessions title="Review queue" traces={queue.flatMap((id) => shown.filter((t) => t.id === id))} api={api} onOpen={open(screen)} back={back} />
       ) : (
-        <TraceScreen api={api} id={screen.id} onBack={() => setScreen(screen.from)} />
+        <TraceScreen api={api} id={screen.id} backLabel={screen.from.kind === 'queue' ? 'Back to review queue' : 'Back to list'} onBack={() => setScreen(screen.from)} />
       )}
     </div>
   );
@@ -116,7 +126,7 @@ function Sessions({ title, traces, api, onOpen, back }: { title: string; traces:
 }
 
 /** One session opened from a list; Back goes to that list. */
-function TraceScreen({ api, id, onBack }: { api: EvalsApi; id: string; onBack(): void }) {
+function TraceScreen({ api, id, backLabel, onBack }: { api: EvalsApi; id: string; backLabel: string; onBack(): void }) {
   const t = api.traces.find((x) => x.id === id);
   const results = api.results.get(id);
   return (
@@ -124,7 +134,7 @@ function TraceScreen({ api, id, onBack }: { api: EvalsApi; id: string; onBack():
       <div className="evals-list-head">
         <h2>{t?.title ?? 'Session not found'}</h2>
         <button type="button" className="evals-quiet" onClick={onBack}>
-          Back to list
+          {backLabel}
         </button>
       </div>
       {t && results ? <TraceView trace={t} results={results} /> : <p className="evals-note">This session is no longer here.</p>}
