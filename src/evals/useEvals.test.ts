@@ -3,7 +3,7 @@ import type { KeyValueStore } from '../connect/remember';
 import type { PickedLog } from './sources/pick';
 import { memoryStore, type TraceStore } from './store';
 import { trace } from './testing';
-import { createEvals, NONE_FOUND, type EvalsDeps, type Loader } from './useEvals';
+import { apiOf, createEvals, NONE_FOUND, type EvalsDeps, type Loader } from './useEvals';
 
 function memoryKv(): KeyValueStore {
   const m = new Map<string, string>();
@@ -89,6 +89,30 @@ describe('createEvals', () => {
     m.importReviews(imported);
     expect(m.get().evals).toEqual(imported);
     expect(model({ kv }).get().evals).toEqual(imported);
+  });
+
+  it('opens no store, reads no sessions and computes no checks before start()', async () => {
+    const openStore = vi.fn(async () => browserLike(memoryStore()));
+    const demo = vi.fn(async () => [trace([{ kind: 'user' }], { id: 'demo' })]);
+    const m = model({ openStore, demo });
+    const results = vi.spyOn(m, 'results');
+    const api = apiOf(m, m.get());
+    expect(api.traces).toEqual([]);
+    expect(openStore).not.toHaveBeenCalled();
+    expect(demo).not.toHaveBeenCalled();
+    expect(results).not.toHaveBeenCalled();
+
+    api.start();
+    api.start();
+    await m.start();
+    await Promise.resolve();
+    expect(openStore).toHaveBeenCalledTimes(1);
+    expect(demo).toHaveBeenCalledTimes(1);
+    // checks run only once something reads them
+    const after = apiOf(m, m.get());
+    expect(results).not.toHaveBeenCalled();
+    expect(after.results.get('demo')).toBeDefined();
+    expect(results).toHaveBeenCalledTimes(1);
   });
 
   it('shows the demo sessions only after the stored ones loaded', async () => {

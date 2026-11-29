@@ -20,6 +20,11 @@ const isDone = (api: EvalsApi, id: string) => !!api.evals.reviews[id] && api.eva
 /** The AI evals tab. `project` is the connected project's name, which the project filter starts on when it has sessions. */
 export function EvalsView({ api, project }: { api: EvalsApi; project?: string }) {
   const [screen, setScreen] = useState<Screen>({ kind: 'overview' });
+  // the stored sessions load the first time the tab shows, not when the page opens
+  const { start } = api;
+  useEffect(() => {
+    start();
+  }, [start]);
   const root = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   // a new screen opens at its own top, not wherever the last one was scrolled to (instant, so reduced-motion is respected).

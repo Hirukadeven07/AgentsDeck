@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import type { KeyValueStore } from '../connect/remember';
 import { browserStore } from '../lib/browserStore';
 import { runChecks, type CheckResults } from './checks';
@@ -13,14 +13,15 @@ import type { Trace } from './types';
  * Everything the AI evals tab works from: the sessions (demo ones until some are connected),
  * their check results, and the person's reviews. Lives in Root, so it outlasts a project switch.
  * The logic is a plain object (`createEvals`) with its browser parts passed in, so tests need no browser;
- * `useEvals` only subscribes React to it.
+ * `useEvals` only subscribes React to it. Nothing is opened or read until the tab calls `start()`.
  */
 
 export interface EvalsApi {
-  /** Empty only for a moment at the start, while the stored sessions and the demo ones load. */
+  /** Empty until `start()`, then for a moment while the stored sessions and the demo ones load. */
   traces: Trace[];
   /** True while no sessions are loaded, so `traces` holds the demo sessions. */
   demo: boolean;
+  /** Worked out when first read, not before. */
   results: Map<string, CheckResults>;
   evals: EvalsState;
   /** False when sessions or reviews will be lost on reload: storage is blocked, full or unavailable. */
@@ -28,6 +29,8 @@ export interface EvalsApi {
   progress: Progress | null;
   skipped: Skipped | null;
   error: string | null;
+  /** Opens the store and loads the stored and demo sessions. Safe to call again: it loads once. */
+  start(): void;
   /** Reads the picked folder, merges it with the stored sessions, saves, and picks a review queue if there is none. */
   connect(files: FileList): Promise<void>;
   /** Clears the stored sessions; reviews stay. */
@@ -187,20 +190,21 @@ const browserDeps = (): EvalsDeps => ({
   now: Date.now,
 });
 
-export function useEvals(): EvalsApi {
-  const [model] = useState(() => createEvals(browserDeps()));
-  const s = useSyncExternalStore(model.subscribe, model.get, model.get);
-  useEffect(() => void model.start(), [model]);
+/** The API over one snapshot. Check results are worked out only when something reads them. */
+export function apiOf(model: Evals, s: EvalsSnapshot): EvalsApi {
   const traces = s.stored.length ? s.stored : s.demoTraces;
   return {
     traces,
     demo: !s.stored.length,
-    results: model.results(traces),
+    get results() {
+      return model.results(traces);
+    },
     evals: s.evals,
     remembered: s.remembered,
     progress: s.progress,
     skipped: s.skipped,
     error: s.error,
+    start: model.start,
     connect: model.connect,
     forget: model.forget,
     review: model.review,
@@ -208,4 +212,14 @@ export function useEvals(): EvalsApi {
     newQueue: model.newQueue,
     importReviews: model.importReviews,
   };
+}
+
+/**
+ * Subscribes React to the evals model. Nothing is loaded here: the AI evals tab calls `start()` when it
+ * first shows, so the rest of the app never opens IndexedDB or reads sessions it does not show.
+ */
+export function useEvals(): EvalsApi {
+  const [model] = useState(() => createEvals(browserDeps()));
+  const s = useSyncExternalStore(model.subscribe, model.get, model.get);
+  return useMemo(() => apiOf(model, s), [model, s]);
 }

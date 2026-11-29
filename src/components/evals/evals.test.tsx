@@ -28,6 +28,7 @@ const api = (over: Partial<EvalsApi> = {}): EvalsApi => ({
   progress: null,
   skipped: null,
   error: null,
+  start: noop,
   connect: async () => {},
   forget: async () => {},
   review: noop,
