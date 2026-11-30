@@ -54,6 +54,14 @@ describe('Overview', () => {
     expect(html).toContain('Where it breaks');
   });
 
+  it('shows how each kind of agent did', () => {
+    const html = overview();
+    expect(html).toContain('By agent');
+    expect(html).toMatch(/Main agent<\/span><span class="evals-check-n">\d+% of 20 passed/);
+    expect(html).toContain('general-purpose');
+    expect(html).toContain('Explore');
+  });
+
   it('offers a new review queue only when asked to', () => {
     const withButton = renderToStaticMarkup(
       <Overview report={report} demo queueDone={20} queueSize={20} quiet={0} evals={emptyEvals} onCheck={noop} onReview={noop} onImport={noop} onNewQueue={noop} />,

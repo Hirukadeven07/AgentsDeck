@@ -27,7 +27,7 @@ interface Props {
   onImport(s: EvalsState): void;
 }
 
-/** The evals overview: the two figures, process checks, failure types, the hotspot table and the review queue. */
+/** The evals overview: the two figures, process checks, pass rates by agent, failure types, the hotspot table and the review queue. */
 export function Overview({ report, demo, queueDone, queueSize, quiet, evals, onCheck, onReview, onNewQueue, onImport }: Props) {
   const passing = Math.round(report.passAll * report.traces);
   const failRate = report.reviewed ? report.reviewFailed / report.reviewed : null;
@@ -74,6 +74,25 @@ export function Overview({ report, demo, queueDone, queueSize, quiet, evals, onC
               ))}
             </ul>
           </section>
+
+          {report.byAgent.length > 0 && (
+            <section className="evals-card">
+              <h2 className="p-h">By agent</h2>
+              <ul className="evals-checks evals-agents">
+                {report.byAgent.map((a) => (
+                  <li key={a.type}>
+                    <span className="evals-check-name">{a.type}</span>
+                    <span className="evals-check-n">
+                      {pct(a.passRate)} of {a.uses} passed
+                    </span>
+                    <i className="evals-bar" aria-hidden="true">
+                      <i style={{ width: pct(a.passRate) }} />
+                    </i>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <section className="evals-card">
             <h2 className="p-h">Failure types</h2>

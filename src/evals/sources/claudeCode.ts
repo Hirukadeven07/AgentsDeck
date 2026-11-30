@@ -69,8 +69,16 @@ function resultText(content: unknown): string {
   return content.map((b) => (isObject(b) && b.type === 'text' && typeof b.text === 'string' ? b.text : '')).filter(Boolean).join('\n');
 }
 
+/** What one log says about the sub-agents it started: each spawning call's input, and which sub-agent a call's result names. */
+interface Spawns {
+  calls: Map<string, { type?: string; description?: string }>;
+  agentOfCall: Map<string, string>;
+}
+const newSpawns = (): Spawns => ({ calls: new Map(), agentOfCall: new Map() });
+const SPAWN_TOOLS = new Set(['Task', 'Agent']);
+
 /** The steps in one log. `tools` maps a tool_use id to its tool name, so a result can say which tool it came from. */
-function stepsOf(log: Json[], agent: string, tools: Map<string, string>): Omit<Step, 'i'>[] {
+function stepsOf(log: Json[], agent: string, tools: Map<string, string>, spawns: Spawns = newSpawns()): Omit<Step, 'i'>[] {
   const steps: Omit<Step, 'i'>[] = [];
   for (const line of log) {
     if (line.type !== 'user' && line.type !== 'assistant') continue;
@@ -100,9 +108,15 @@ function stepsOf(log: Json[], agent: string, tools: Map<string, string>): Omit<S
         const callId = str(block.id);
         const tool = str(block.name);
         if (callId && tool) tools.set(callId, tool);
+        if (callId && tool && SPAWN_TOOLS.has(tool) && isObject(block.input)) {
+          spawns.calls.set(callId, { type: str(block.input.subagent_type), description: str(block.input.description) });
+        }
         push({ kind: 'tool_call', tool, callId, text: trim(JSON.stringify(block.input ?? {}), TRIM.tool) });
       } else if (block.type === 'tool_result') {
         const callId = str(block.tool_use_id);
+        // the line holding a spawning call's result names the sub-agent it started
+        const spawned = isObject(line.toolUseResult) ? str(line.toolUseResult.agentId) : undefined;
+        if (callId && spawned) spawns.agentOfCall.set(callId, spawned);
         push({
           kind: 'tool_result',
           tool: callId ? tools.get(callId) : undefined,
@@ -130,7 +144,8 @@ function firstPrompt(steps: Omit<Step, 'i'>[]): string {
  */
 export function parseClaudeSession(main: string, subagents: RawLog[] = [], fallbackId = ''): Trace | null {
   const log = lines(main);
-  const mainSteps = stepsOf(log, 'main', new Map());
+  const spawns = newSpawns();
+  const mainSteps = stepsOf(log, 'main', new Map(), spawns);
   if (!mainSteps.some((s) => s.kind === 'user' || s.kind === 'assistant')) return null;
 
   const all = [...mainSteps];
@@ -139,17 +154,31 @@ export function parseClaudeSession(main: string, subagents: RawLog[] = [], fallb
     const subLog = lines(raw.text);
     const id = str(subLog.find((l) => str(l.agentId))?.agentId) ?? `agent-${n + 1}`;
     // a loop, not push(...steps): spreading a sub-agent's 100k+ steps as arguments overflows the stack
-    for (const step of stepsOf(subLog, id, new Map())) all.push(step);
+    for (const step of stepsOf(subLog, id, new Map(), spawns)) all.push(step);
     const meta = raw.meta ? parseJson(raw.meta) : undefined;
     const agent: SubAgent = { id };
     if (isObject(meta)) {
       const type = str(meta.agentType);
       const description = str(meta.description);
+      const callId = str(meta.toolUseId);
       if (type) agent.type = type;
       if (description) agent.description = description;
+      if (callId) agent.callId = callId;
     }
     agents.push(agent);
   });
+
+  // who started each sub-agent: the agent whose log holds the spawning call
+  const callerOf = new Map<string, string>();
+  for (const s of all) if (s.kind === 'tool_call' && s.callId && spawns.calls.has(s.callId)) callerOf.set(s.callId, s.agent);
+  const callOfAgent = new Map([...spawns.agentOfCall].map(([call, agent]) => [agent, call]));
+  for (const agent of agents) {
+    agent.callId ??= callOfAgent.get(agent.id);
+    const call = agent.callId ? spawns.calls.get(agent.callId) : undefined;
+    agent.type ??= call?.type;
+    agent.description ??= call?.description;
+    agent.parent = (agent.callId && callerOf.get(agent.callId)) || 'main';
+  }
 
   // Array.prototype.sort is stable, so steps with the same time keep their log order.
   const steps: Step[] = all.sort((a, b) => a.at - b.at).map((s, i) => ({ ...s, i }));

@@ -4,7 +4,7 @@ import { QUEUE_SIZE, buildQueue } from './sample';
 import { trace } from './testing';
 
 const ok = { pass: true, why: '' };
-const allPass = (): CheckResults => ({ 'tool-error': ok, rejected: ok, 'retry-loop': ok, unfinished: ok, 'subagent-failed': ok });
+const allPass = (): CheckResults => ({ 'tool-error': ok, rejected: ok, 'retry-loop': ok, unfinished: ok });
 const failing = (): CheckResults => ({ ...allPass(), 'tool-error': { pass: false, step: 0, why: 'x' } });
 
 /** n traces; even ones fail a check, odd ones pass. Step counts vary so outliers exist. */
