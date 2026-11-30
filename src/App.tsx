@@ -61,11 +61,16 @@ export function App({ data, project, bar, evals }: { data: AgentsDeckData; proje
   const resumeRef = useRef(1);
   if (speed > 0) resumeRef.current = speed;
 
-  // refresh the panel and window text four times a second
+  // refresh the panel and window text four times a second, while they are on screen: the AI evals
+  // tab shows neither, and a background tab has nobody looking
+  const onCanvas = view !== 'evals';
   useEffect(() => {
-    const id = setInterval(() => setTick((n) => n + 1), 250);
+    if (!onCanvas) return;
+    const id = setInterval(() => {
+      if (!document.hidden) setTick((n) => n + 1);
+    }, 250);
     return () => clearInterval(id);
-  }, []);
+  }, [onCanvas]);
 
   const setView = useCallback((v: ViewId) => {
     setViewState(v);

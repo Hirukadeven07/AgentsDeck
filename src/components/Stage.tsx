@@ -18,6 +18,17 @@ export function Stage({ view, stateRef, speedRef, onTap, children }: Props) {
   const last = useRef<RenderResult>({ hits: [] });
   const viewRef = useRef(view);
   viewRef.current = view;
+  // whether any of the canvas is on screen; on phones the side panel sits below it
+  const visible = useRef(true);
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([e]) => {
+      visible.current = !!e?.isIntersecting;
+    });
+    io.observe(cvRef.current!);
+    return () => io.disconnect();
+  }, []);
 
   // keep the canvas sharp at any width; phones get a taller aspect
   useEffect(() => {
@@ -49,7 +60,12 @@ export function Stage({ view, stateRef, speedRef, onTap, children }: Props) {
       const dt = Math.min(0.1, (now - prev) / 1000);
       prev = now;
       const s = stateRef.current;
+      // the office keeps working while scrolled out of view (the side panel follows it), but is only drawn when seen
       if (speedRef.current > 0) s.sim.step(dt * speedRef.current);
+      if (!visible.current) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
       const { cw, ch } = size.current;
       const dpr = cv.width / cw;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
