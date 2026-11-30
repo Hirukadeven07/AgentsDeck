@@ -138,3 +138,51 @@ describe('detail windows for the demo team', () => {
     for (const id of Object.keys(mockData.skills)) expect(renderAll(skillWindow(id, ctx), ctx)).not.toMatch(BROKEN);
   });
 });
+
+describe('an agent window with sessions', () => {
+  const builtIn: AgentsDeckData = {
+    ...connected,
+    offFloorAgents: [
+      {
+        id: 'Explore',
+        name: 'Explore',
+        role: 'Built-in Claude Code agent',
+        status: 'idle',
+        skills: [],
+        tools: ['Read'],
+        stats: {},
+        description: 'A fast, read-only agent.',
+        origin: { platform: 'claude-code', path: '', builtIn: true },
+        sessionAgent: 'Explore',
+      },
+    ],
+    tiers: [{ level: 2, name: 'CUSTOM AGENTS', agentIds: ['Explore'] }],
+  };
+  const opened: string[] = [];
+  const ctx: AppCtx = {
+    ...ctxFor(builtIn),
+    actions: { follow: () => {}, open: () => {}, close: () => {}, setView: () => {}, openSession: (id) => opened.push(id) },
+    uses: new Map([['Explore', { uses: 3, passed: 2, recent: [{ traceId: 't1', task: 'Find the auth code', pass: false, at: 1 }] }]]),
+  };
+
+  it('says a built-in agent ships with its platform', () => {
+    const html = renderAll(agentWindow('Explore', ctx), ctx);
+    expect(html).toContain('Built into Claude Code');
+    expect(html).toContain('Claude Code ships this agent');
+    expect(html).not.toMatch(BROKEN);
+  });
+
+  it('shows its uses, pass rate and latest tasks with a way into AI evals', () => {
+    const html = renderAll(agentWindow('Explore', ctx), ctx);
+    expect(html).toContain('In your sessions');
+    expect(html).toContain('<b>3</b><span>times used</span>');
+    expect(html).toContain('<b>67%</b><span>passed every check</span>');
+    expect(html).toContain('title="Open in AI evals">Find the auth code</button>');
+    expect(html).toContain('Failed');
+  });
+
+  it('leaves the block out when the agent has no sessions', () => {
+    const html = renderAll(agentWindow('Explore', { ...ctx, uses: new Map() }), ctx);
+    expect(html).not.toContain('In your sessions');
+  });
+});

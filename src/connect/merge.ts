@@ -5,7 +5,7 @@ import type { DiscoveredAgent, DiscoveredSkill, Discovery } from './types';
 
 /**
  * The merger (docs/adr/0001): turns what every adapter found into one AgentsDeckData.
- * - primary agents go to L3, custom agents to L2, CrewAI agents (workers that run the tasks a
+ * - primary agents go to L3, custom and built-in agents to L2, CrewAI agents (workers that run the tasks a
  *   crew gives them) to L1; all are idle roster agents, since nothing is live yet
  * - the same skill found twice (same name, same text, e.g. symlinked into two folders) is one rack
  * - different agents or skills with the same name are kept apart: later ones get `@platform`
@@ -15,6 +15,7 @@ import type { DiscoveredAgent, DiscoveredSkill, Discovery } from './types';
  */
 
 export interface MergeSummary {
+  /** Agents found in the project's files; built-in agents are not counted. */
   agents: number;
   skills: number;
   mcpServers: number;
@@ -50,8 +51,8 @@ const LEVELS: Record<Level, LevelInfo> = {
   },
   2: {
     title: 'Custom agents',
-    summary: 'Agents defined in this project for one kind of work, or deployed as their own app.',
-    does: ['Take on the work their description names', 'Use the tools and skills they list'],
+    summary: 'Agents for one kind of work: defined in this project, built into its tool (such as Claude Code’s Explore), or deployed as their own app.',
+    does: ['Take on the work their description names', 'Use the tools and skills they list', 'Hand their result back to the agent that started them'],
     cant: [],
   },
   1: {
@@ -135,7 +136,7 @@ export function merge(discoveries: Discovery[]): MergeResult {
     agents.push({
       id,
       name: a.name,
-      role: a.kind === 'primary' ? `Main ${label} agent` : `${label} agent`,
+      role: a.kind === 'primary' ? `Main ${label} agent` : a.origin.builtIn ? `Built-in ${label} agent` : `${label} agent`,
       status: 'idle',
       skills: [...new Set([...own, ...platformSkills])],
       tools: [...new Set([...a.tools, ...mcpTools])],
@@ -143,6 +144,8 @@ export function merge(discoveries: Discovery[]): MergeResult {
       ...(a.description ? { description: a.description } : {}),
       ...(a.instructions !== undefined ? { instructions: a.instructions } : {}),
       origin: a.origin,
+      // only Claude Code sessions can be read, so only its agents can be matched to them
+      ...(platform === 'claude-code' ? { sessionAgent: a.kind === 'primary' ? 'main' : a.name } : {}),
     });
     tiers[levelOf(a)].push(id);
   }
@@ -151,7 +154,7 @@ export function merge(discoveries: Discovery[]): MergeResult {
   return {
     data: { floorAgents: [], offFloorAgents: agents, skills, rooms: ROOMS_FOR_PROJECT, tiers: tierList, levels: LEVELS },
     warnings,
-    summary: { agents: agents.length, skills: Object.keys(skills).length, mcpServers: mcpCount, platforms, duplicates, skippedFixtures },
+    summary: { agents: agents.filter((a) => !a.origin?.builtIn).length, skills: Object.keys(skills).length, mcpServers: mcpCount, platforms, duplicates, skippedFixtures },
   };
 }
 

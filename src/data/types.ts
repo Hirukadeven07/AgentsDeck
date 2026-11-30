@@ -40,8 +40,10 @@ export type PlatformId =
 /** Where a connected agent or skill was found. The demo team has none. */
 export interface Origin {
   platform: PlatformId;
-  /** Path of the file it came from, relative to the project root. */
+  /** Path of the file it came from, relative to the project root. Empty for a built-in agent. */
   path: string;
+  /** True for an agent the platform ships, such as Claude Code's `Explore`: it has no file in the project. */
+  builtIn?: boolean;
 }
 
 /**
@@ -100,6 +102,11 @@ interface AgentSource {
   /** The body of the agent's file, such as `.claude/agents/x.md` without its frontmatter. */
   instructions?: string;
   origin?: Origin;
+  /**
+   * What session logs call this agent: 'main' for the main agent, else its sub-agent type (such as `Explore`).
+   * Set only where sessions can be read, so its uses and pass rate can be shown.
+   */
+  sessionAgent?: string;
 }
 
 /** An agent that is on the floor, working through a task. */

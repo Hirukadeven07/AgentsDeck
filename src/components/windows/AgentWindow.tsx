@@ -3,10 +3,11 @@ import { getAgentInfo } from '../../lib/agentInfo';
 import { fmtTime } from '../../sim/simulation';
 import { STATIONS } from '../../world/floor';
 import { AgentPill, ToolChip } from '../Chips';
+import type { AgentUse } from '../../evals/usage';
 import type { AppCtx } from '../actions';
 import type { WindowContent } from './types';
 
-export function agentWindow(id: string, { sim, data, actions }: AppCtx): WindowContent | null {
+export function agentWindow(id: string, { sim, data, actions, uses }: AppCtx): WindowContent | null {
   const I = getAgentInfo(id, sim, data);
   const a = I.live;
   const st = a ? STATIONS[a.seat.st] : null;
@@ -27,13 +28,15 @@ export function agentWindow(id: string, { sim, data, actions }: AppCtx): WindowC
   };
   // a connected agent shows what its own files say, and nothing made up
   const origin = I.origin;
+  const source = origin && (origin.builtIn ? `Built into ${PLATFORM_LABELS[origin.platform]}` : `${PLATFORM_LABELS[origin.platform]} · ${origin.path}`);
+  const use = I.sessionAgent ? uses?.get(I.sessionAgent) : undefined;
   const realConfig = origin
     ? `name: ${I.name}
 platform: ${PLATFORM_LABELS[origin.platform]}
 model: ${model ?? 'default'}
 tools: [${I.tools.join(', ')}]
 skills: [${I.skills.join(', ')}]
-file: ${origin.path}`
+file: ${origin.builtIn ? 'built in' : origin.path}`
     : '';
   const config = `name: ${I.id}
 role: ${I.role}
@@ -110,7 +113,11 @@ instructions: |
           return I.instructions?.trim() ? (
             <pre className="skw-pre">{I.instructions.trim()}</pre>
           ) : (
-            <div className="skw-empty">This agent has no instructions of its own in {origin?.path ?? 'its file'}.</div>
+            <div className="skw-empty">
+              {origin?.builtIn
+                ? `${PLATFORM_LABELS[origin.platform]} ships this agent. Its instructions are not in your project.`
+                : `This agent has no instructions of its own in ${origin?.path ?? 'its file'}.`}
+            </div>
           );
         case 'config':
           if (origin) return <pre className="skw-pre">{realConfig}</pre>;
@@ -132,10 +139,11 @@ instructions: |
                 <dt>Model</dt><dd>{model ?? 'default'}</dd>
                 <dt>Level</dt><dd>L{I.tier} · {I.tierName.toLowerCase()}</dd>
                 <dt>Where</dt><dd>{I.where}</dd>
-                {origin && <><dt>Source</dt><dd>{PLATFORM_LABELS[origin.platform]} · {origin.path}</dd></>}
+                {source && <><dt>Source</dt><dd>{source}</dd></>}
                 <dt>Task</dt><dd>{a ? a.task : 'none'}</dd>
                 {joined && <><dt>Since</dt><dd>{joined}</dd></>}
               </dl>
+              {use && <SessionUses use={use} main={I.sessionAgent === 'main'} onOpen={actions.openSession} />}
               {a && (
                 <div className="skw-callers">
                   <AgentPill id={id} name={I.name} label="Follow on the agent floor" onClick={followOnFloor} />
@@ -146,4 +154,29 @@ instructions: |
       }
     },
   };
+}
+
+/** How often the agent was used in the connected sessions, how often it passed, and its latest uses. */
+function SessionUses({ use, main, onOpen }: { use: AgentUse; main: boolean; onOpen?: (traceId: string) => void }) {
+  return (
+    <div className="skw-uses">
+      <h4>In your sessions</h4>
+      <div className="skw-stats">
+        <div><b>{use.uses}</b><span>{main ? (use.uses === 1 ? 'session' : 'sessions') : use.uses === 1 ? 'time used' : 'times used'}</span></div>
+        <div><b>{Math.round((use.passed / use.uses) * 100)}%</b><span>passed every check</span></div>
+      </div>
+      <ul className="skw-list">
+        {use.recent.map((u) => (
+          <li key={`${u.traceId}-${u.at}`}>
+            {onOpen ? (
+              <button type="button" className="skw-link" title="Open in AI evals" onClick={() => onOpen(u.traceId)}>{u.task}</button>
+            ) : (
+              <span>{u.task}</span>
+            )}
+            <span className={`r ${u.pass ? '' : 'skw-bad'}`}>{u.pass ? 'Passed' : 'Failed'}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }

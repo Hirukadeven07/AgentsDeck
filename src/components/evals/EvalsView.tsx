@@ -18,9 +18,15 @@ type Screen = { kind: 'overview' } | { kind: 'list'; check: CheckId } | { kind: 
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const isDone = (api: EvalsApi, id: string) => isReviewed(api.evals.reviews, id);
 
-/** The AI evals tab. `project` is the connected project's name, which the project filter starts on when it has sessions. */
-export function EvalsView({ api, project }: { api: EvalsApi; project?: string }) {
-  const [screen, setScreen] = useState<Screen>({ kind: 'overview' });
+/**
+ * The AI evals tab. `project` is the connected project's name, which the project filter starts on when it has sessions.
+ * `open` is a session asked for from elsewhere, such as an agent's window; a new `n` opens it again.
+ */
+export function EvalsView({ api, project, open: asked }: { api: EvalsApi; project?: string; open?: { id: string; n: number } | null }) {
+  const [screen, setScreen] = useState<Screen>(asked ? { kind: 'trace', id: asked.id, from: { kind: 'overview' } } : { kind: 'overview' });
+  useEffect(() => {
+    if (asked) setScreen({ kind: 'trace', id: asked.id, from: { kind: 'overview' } });
+  }, [asked]);
   // the stored sessions load the first time the tab shows, not when the page opens
   const { start } = api;
   useEffect(() => {
@@ -141,7 +147,7 @@ export function EvalsView({ api, project }: { api: EvalsApi; project?: string })
             api={api}
             id={screen.id}
             ids={idsOf(screen.from)}
-            backLabel={screen.from.kind === 'queue' ? 'Back to review queue' : 'Back to list'}
+            backLabel={screen.from.kind === 'queue' ? 'Back to review queue' : screen.from.kind === 'overview' ? 'Back to overview' : 'Back to list'}
             onBack={() => setScreen(screen.from)}
             onOpen={open(screen.from)}
           />

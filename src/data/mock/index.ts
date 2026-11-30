@@ -25,7 +25,8 @@ function mockStats(id: string): AgentStats {
 /** All mock data in one object. Swap this for a real source later. */
 export const mockData: AgentsDeckData = {
   floorAgents: FLOOR_AGENTS.map((a) => ({ ...a, stats: mockStats(a.id) })),
-  offFloorAgents: OFF_FLOOR_AGENTS.map((a) => ({ ...a, stats: mockStats(a.id) })),
+  // a sub-agent type's numbers come from the demo sessions, not made up
+  offFloorAgents: OFF_FLOOR_AGENTS.map((a) => ({ ...a, stats: 'sessionAgent' in a ? { model: MODEL_BY_LEVEL[2] } : mockStats(a.id) })),
   skills: SKILLS,
   rooms: ROOMS,
   tiers: TIERS,

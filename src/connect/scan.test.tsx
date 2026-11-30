@@ -32,7 +32,7 @@ describe('scan', () => {
     expect(summary).toMatchObject({ agents: 6, platforms: ['claude-code', 'codex', 'cursor', 'agent-skills', 'crewai', 'manifest'], duplicates: 1 });
     expect(data.tiers.map((t) => [t.level, t.agentIds])).toEqual([
       [3, ['claude-code', 'codex', 'cursor']],
-      [2, ['reviewer', 'support-bot']],
+      [2, ['reviewer', 'general-purpose', 'Explore', 'Plan', 'support-bot']],
       [1, ['researcher']],
     ]);
     // the same pr skill in .claude/skills and .agents/skills is one rack; the reviewer and Claude Code both use it

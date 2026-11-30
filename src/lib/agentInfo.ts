@@ -23,15 +23,17 @@ export interface AgentInfo {
   description?: string;
   instructions?: string;
   origin?: Origin;
+  sessionAgent?: string;
 }
 
 export function getAgentInfo(id: string, sim: Simulation, data: AgentsDeckData): AgentInfo {
   const tier = data.tiers.find((t) => t.agentIds.includes(id)) ?? data.tiers[data.tiers.length - 1];
   const base = { id, tier: tier.level, tierName: tier.name };
-  const source = (a: { description?: string; instructions?: string; origin?: Origin }) => ({
+  const source = (a: { description?: string; instructions?: string; origin?: Origin; sessionAgent?: string }) => ({
     ...(a.description !== undefined ? { description: a.description } : {}),
     ...(a.instructions !== undefined ? { instructions: a.instructions } : {}),
     ...(a.origin ? { origin: a.origin } : {}),
+    ...(a.sessionAgent ? { sessionAgent: a.sessionAgent } : {}),
   });
   const live = sim.agents.find((a) => a.id === id);
   if (live) {
@@ -64,7 +66,7 @@ export function getAgentInfo(id: string, sim: Simulation, data: AgentsDeckData):
     last: e.last,
     ago: e.ago,
     // a connected project's agents have no tickets; they wait on the roster until live activity exists
-    where: e.status === 'offline' ? 'Offline' : e.origin ? 'On the roster, not live yet' : 'Off the floor, waiting for a ticket',
+    where: e.status === 'offline' ? 'Offline' : e.origin || e.sessionAgent ? 'On the roster, not live yet' : 'Off the floor, waiting for a ticket',
   };
 }
 

@@ -48,6 +48,7 @@ describe('merge', () => {
         id: 'reviewer',
         name: 'reviewer',
         role: 'Claude Code agent',
+        sessionAgent: 'reviewer',
         status: 'idle',
         skills: ['pr'],
         tools: ['Read'],
