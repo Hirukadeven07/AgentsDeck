@@ -105,19 +105,44 @@ const getShadowLayer = () => {
 
 type Vol = { x: number; y: number; w: number; d: number; h: number; z0?: number };
 
+/** A soft round shadow under something that moves, such as an agent, in canvas units before the transform. */
+export interface Blob {
+  x: number;
+  y: number;
+  rx: number;
+  ry: number;
+}
+
 /**
- * Cast soft shadows for the given volumes (plus optional ellipses for agents)
- * onto the floor polygon, then composite them blurred into ctx.
+ * Everything the static shadows depend on: canvas size, transform, the floor (which fixes the
+ * projection) and every volume. Same key, same shadows, so they need not be cast again.
  */
-export function drawShadows(ctx: Ctx, pr: Proj, floor: Pt[], vols: Vol[], alpha: number, extra?: (s: Ctx) => void) {
-  const cv = ctx.canvas;
-  const { cv: shadowCv, sx } = getShadowLayer();
-  if (shadowCv.width !== cv.width || shadowCv.height !== cv.height) {
-    shadowCv.width = cv.width;
-    shadowCv.height = cv.height;
+export function shadowKey(width: number, height: number, matrix: number[], floor: Pt[], vols: Vol[]): string {
+  let k = `${width}x${height}|${matrix.join(',')}|${floor.join(';')}|`;
+  for (const v of vols) k += `${v.x},${v.y},${v.w},${v.d},${v.h},${v.z0 ?? 0};`;
+  return k;
+}
+
+const blurOf = (px: number) => `blur(${px}px)`;
+function setBlur(c: Ctx, px: number) {
+  try {
+    c.filter = blurOf(px);
+  } catch {
+    /* filter unsupported */
   }
+}
+
+/** The furniture and wall shadows, cast and blurred once, kept until the key changes. */
+let staticShadows: { key: string; cv: HTMLCanvasElement } | null = null;
+
+function castStatic(ctx: Ctx, pr: Proj, floor: Pt[], vols: Vol[], blur: number, key: string): HTMLCanvasElement {
+  if (staticShadows?.key === key) return staticShadows.cv;
+  const { width, height } = ctx.canvas;
+  // cast sharp into the shared layer, then blur once into the kept canvas
+  const { cv: mask, sx } = getShadowLayer();
+  mask.width = width;
+  mask.height = height;
   sx.setTransform(ctx.getTransform());
-  sx.clearRect(0, 0, cv.width, cv.height);
   sx.save();
   poly(sx, floor);
   sx.clip();
@@ -126,17 +151,72 @@ export function drawShadows(ctx: Ctx, pr: Proj, floor: Pt[], vols: Vol[], alpha:
     const fp: Pt[] = [[v.x, v.y], [v.x + v.w, v.y], [v.x + v.w, v.y + v.d], [v.x, v.y + v.d]];
     poly(sx, hull(fp.concat(fp.map(([a, b]) => [a + SUN[0] * top, b + SUN[1] * top] as Pt)).map(([a, b]) => pr(a, b))), '#000');
   }
-  extra?.(sx);
   sx.restore();
+  const cv = staticShadows?.cv ?? document.createElement('canvas');
+  cv.width = width;
+  cv.height = height;
+  const c = cv.getContext('2d')!;
+  setBlur(c, blur);
+  c.drawImage(mask, 0, 0);
+  staticShadows = { key, cv };
+  return cv;
+}
+
+/** One blurred ellipse, drawn once per size and stamped under every agent. */
+let blobSprite: { key: string; cv: HTMLCanvasElement; pad: number } | null = null;
+
+function blobOf(rx: number, ry: number, blur: number): { cv: HTMLCanvasElement; pad: number } {
+  const key = `${rx}|${ry}|${blur}`;
+  if (blobSprite?.key === key) return blobSprite;
+  const pad = Math.ceil(blur * 3);
+  const cv = blobSprite?.cv ?? document.createElement('canvas');
+  cv.width = Math.ceil(2 * (rx + pad));
+  cv.height = Math.ceil(2 * (ry + pad));
+  const c = cv.getContext('2d')!;
+  setBlur(c, blur);
+  c.beginPath();
+  c.ellipse(rx + pad, ry + pad, rx, ry, 0, 0, 7);
+  c.fillStyle = '#000';
+  c.fill();
+  blobSprite = { key, cv, pad };
+  return blobSprite;
+}
+
+/**
+ * Soft shadows for the given volumes (plus optional blobs under agents) on the floor polygon.
+ * The volumes never move, so their shadows are cast and blurred once per canvas size and reused;
+ * the blobs are stamped from one pre-blurred sprite. Blurring the whole canvas every frame cost
+ * more than drawing the rest of the scene.
+ */
+export function drawShadows(ctx: Ctx, pr: Proj, floor: Pt[], vols: Vol[], alpha: number, blobs: Blob[] = []) {
+  const cv = ctx.canvas;
+  const m = ctx.getTransform();
+  const dpr = Math.hypot(m.a, m.b) || 1;
+  const blur = Math.max(2, S_ * 0.12);
+  const still = castStatic(ctx, pr, floor, vols, blur, shadowKey(cv.width, cv.height, [m.a, m.b, m.c, m.d, m.e, m.f], floor, vols));
+  let layer: HTMLCanvasElement = still;
+  if (blobs.length) {
+    // agents and furniture share one layer, so where their shadows meet they do not double up
+    const { cv: lc, sx } = getShadowLayer();
+    if (lc.width !== cv.width || lc.height !== cv.height) {
+      lc.width = cv.width;
+      lc.height = cv.height;
+    }
+    sx.setTransform(1, 0, 0, 1, 0, 0);
+    sx.clearRect(0, 0, cv.width, cv.height);
+    sx.drawImage(still, 0, 0);
+    const b0 = blobs[0]!;
+    const sprite = blobOf(b0.rx * dpr, b0.ry * dpr, blur);
+    for (const b of blobs) {
+      const p = m.transformPoint({ x: b.x, y: b.y });
+      sx.drawImage(sprite.cv, p.x - b.rx * dpr - sprite.pad, p.y - b.ry * dpr - sprite.pad);
+    }
+    layer = lc;
+  }
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = alpha;
-  try {
-    ctx.filter = `blur(${Math.max(2, S_ * 0.12)}px)`;
-  } catch {
-    /* filter unsupported */
-  }
-  ctx.drawImage(shadowCv, 0, 0);
+  ctx.drawImage(layer, 0, 0);
   ctx.restore();
 }
 
