@@ -84,6 +84,8 @@ export interface AgentStep {
   tool: string;
   /** How long the step takes, in simulated seconds. */
   duration: number;
+  /** A replayed step where a process check failed, drawn in red. */
+  bad?: boolean;
 }
 
 /** What is known about how an agent runs. A connected project usually only knows the model. */

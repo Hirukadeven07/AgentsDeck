@@ -5,6 +5,7 @@ import type { Connected } from './connect/connect';
 import { addressFor, forgetProject, loadProject, saveProject, startWith } from './connect/remember';
 import { mockData } from './data/mock';
 import { projectMatches } from './evals/project';
+import type { Trace } from './evals/types';
 import { useEvals } from './evals/useEvals';
 import { browserStore } from './lib/browserStore';
 
@@ -24,6 +25,9 @@ export function Root() {
   // a session to open in the AI evals tab, asked for from an agent's window; `n` makes asking twice open it twice
   const [openSession, setOpenSession] = useState<{ id: string; n: number } | null>(null);
   const onOpenSession = useCallback((id: string) => setOpenSession((o) => ({ id, n: (o?.n ?? 0) + 1 })), []);
+  // a session being replayed on the agent floor; `n` restarts it
+  const [replay, setReplay] = useState<{ trace: Trace; n: number } | null>(null);
+  const onPlay = useCallback((trace: Trace) => setReplay((r) => ({ trace, n: (r?.n ?? 0) + 1 })), []);
   // a connected project's agents ran in the sessions from its folder; the demo team in the demo sessions
   const name = project?.name;
   const sessions = useMemo(
@@ -37,6 +41,7 @@ export function Root() {
       if (p && !p.data.floorAgents.length && (location.hash === '' || location.hash === '#axon')) location.hash = 'roster';
       setProject(p);
       setStatus({});
+      setReplay(null);
       if (store) (p ? saveProject(p, store) : forgetProject(store));
       history.replaceState(history.state, '', addressFor(location.href, p));
     },
@@ -63,9 +68,12 @@ export function Root() {
         sessions={sessions}
         onSessions={evals.start}
         onOpenSession={onOpenSession}
+        replay={replay}
+        onReplay={() => replay && onPlay(replay.trace)}
+        onEndReplay={() => setReplay(null)}
         evals={
           <Suspense fallback={<p className="evals-wait">Opening AI evals…</p>}>
-            <EvalsView api={evals} project={project?.name} open={openSession} />
+            <EvalsView api={evals} project={project?.name} open={openSession} onPlay={onPlay} />
           </Suspense>
         }
         bar={

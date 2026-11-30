@@ -79,6 +79,14 @@ button.chip { cursor: pointer; }
 .log time { color: #88887f; font: 400 11px var(--f-mono); font-variant-numeric: tabular-nums; padding-top: 1px; }
 .log .walk { color: #88887f; font-style: italic; }
 .log .done { font-weight: 600; }
+.steps li.more { display: block; font-style: italic; }
+.steps li.bad, .log .bad { color: #b42318; }
+.steps li.bad.cur { font-weight: 600; }
+.replay-bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; margin: 0 0 10px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 14px; }
+.replay-bar b { font-weight: 600; }
+.replay-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.replay-actions button { appearance: none; font: 500 13px var(--f-body); color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+@media (hover: hover) { .replay-actions button:hover { border-color: var(--fg); } }
 .lib { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .wing { display: grid; gap: 6px; align-content: start; }
 .wing .wh { font-size: 12px; font-weight: 600; }

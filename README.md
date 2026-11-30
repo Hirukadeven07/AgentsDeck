@@ -47,7 +47,7 @@ Once connected:
 - **Big projects** are shown a page at a time.
 - **The strip at the top** says what was found and lists any files it couldn't use.
 
-**Live activity is not connected yet**, so your agents wait on the roster rather than walking the floor.
+**Live activity is not connected yet**, so your agents wait on the roster rather than walking the floor. You can replay a session that already happened, though: open it in **AI evals** and choose **Play on the floor**.
 
 **Nothing is stored on a server.** A folder's files are read in your browser and never uploaded. A GitHub repository is read straight from GitHub, without signing in. Your browser keeps the connected project until you choose **Back to demo**. A GitHub project can be shared with **Copy link**, which gives an address like `agentsdeck.vercel.app/?repo=owner/repo`.
 
@@ -58,6 +58,12 @@ The toggle at the top switches between three layers, and the AI evals tab (see b
 - **Agent floor**: the office seen from above at an angle, with the roof off. Agents walk the corridor to whichever station their next tool call needs.
 - **Skills layer**: the level below, with two rooms of GPU racks, one skill per rack. Stateless skills are on the left, stateful skills (they keep memory between calls) are on the right. A rack lights up while an agent uses it.
 - **Agent roster**: every agent lined up on steps by level, like a group photo. The demo team has L3 orchestrators, L2 specialists and L1 workers.
+
+### Replay a session
+
+**Play on the floor**, on any session in AI evals, acts that session out on the agent floor. The main agent starts at Dispatch, and each tool call sends it to the room that does that work: File archive for reads and searches, Code bench for edits, Terminal desks for shell commands, Web research for fetches and MCP tools, Planning for to-do lists, and the skill rooms for skills. When it hands work to a sub-agent, the sub-agent appears at Dispatch, does its own steps, and comes back to hand its result over before it leaves. Sub-agents that worked at the same time are on the floor together.
+
+Each step plays for a few seconds, however long it really took, so a long wait doesn't freeze the floor. A step that failed a process check shows in red. The bar above the floor lets you play it again, go back to the session in AI evals, or return the floor to what it showed before.
 
 ## How to use it
 
@@ -89,7 +95,7 @@ It opens on demo sessions, so you can see how it works. Choose **Connect session
 - **Four process checks.** Each is a code rule that passes or fails a session, and points to the first step that failed. They are *A tool call failed*, *You rejected or stopped it*, *Retried the same thing 3+ times* and *Ended without a final reply*. Sub-agents (the agents a session hands work to, such as `Explore`) are held to the same checks as the main agent, and a failure names the sub-agent and its task.
 - **By agent.** How often each kind of agent passed every check on its own steps: the main agent, then each sub-agent type.
 - **Where it breaks.** A table of the last good step against the step where the first failure happened.
-- **A review queue** of up to 100 sessions: the ones that failed a check, the longest ones, and a random few, so failures the checks don't describe still turn up. Open one to read it step by step (the **Agent** menu shows one agent's steps at a time), then mark it pass or fail and add a note. Sessions that failed in the same way can be grouped into **failure types**. Once you have reviewed the whole queue, or there are sessions it left out, **New review queue** picks another. Your reviews are kept.
+- **A review queue** of up to 100 sessions: the ones that failed a check, the longest ones, and a random few, so failures the checks don't describe still turn up. Open one to read it step by step (the **Agent** menu shows one agent's steps at a time), or choose **Play on the floor** to watch it acted out, then mark it pass or fail and add a note. Sessions that failed in the same way can be grouped into **failure types**. Once you have reviewed the whole queue, or there are sessions it left out, **New review queue** picks another. Your reviews are kept.
 
 While you review: `1` is pass, `2` is fail, `D` defers, `N` and `P` move to the next and previous session, and `?` lists the keys.
 

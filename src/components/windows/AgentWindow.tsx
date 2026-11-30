@@ -3,6 +3,7 @@ import { getAgentInfo } from '../../lib/agentInfo';
 import { fmtTime } from '../../sim/simulation';
 import { STATIONS } from '../../world/floor';
 import { AgentPill, ToolChip } from '../Chips';
+import { StepList } from '../StepList';
 import type { AgentUse } from '../../evals/usage';
 import type { AppCtx } from '../actions';
 import type { WindowContent } from './types';
@@ -83,14 +84,7 @@ instructions: |
           return a ? (
             <div>
               <h4>{a.task}</h4>
-              <ol className="steps" style={{ marginTop: 6 }}>
-                {a.steps.map((s, i) => (
-                  <li key={i} className={i === a.idx ? 'cur' : ''}>
-                    <b>{i < a.idx ? '✓' : i === a.idx ? '▸' : i + 1}</b>
-                    <span>{s.text}</span>
-                  </li>
-                ))}
-              </ol>
+              <StepList steps={a.steps} idx={a.idx} />
             </div>
           ) : (
             <div className="skw-empty">No task assigned.{I.last ? ` Last task: ${I.last} (${I.ago}).` : ''}</div>
