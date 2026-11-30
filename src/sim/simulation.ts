@@ -23,6 +23,8 @@ export interface LogEntry {
   k: LogKind;
   tool?: string;
   st: StationId;
+  /** The step this line starts failed a process check (replays only). */
+  bad?: boolean;
 }
 
 export interface Seat {
@@ -165,8 +167,8 @@ export class Simulation {
     if (a.seat.i >= 0 && this.occ[a.seat.st][a.seat.i] === a.id) this.occ[a.seat.st][a.seat.i] = null;
   }
 
-  private addLog(a: LiveAgent, text: string, k: LogKind, tool?: string) {
-    a.log.unshift({ t: this.t, text, k, tool, st: a.steps[a.idx]?.station ?? a.seat.st });
+  private addLog(a: LiveAgent, text: string, k: LogKind, tool?: string, bad?: boolean) {
+    a.log.unshift({ t: this.t, text, k, tool, st: a.steps[a.idx]?.station ?? a.seat.st, ...(bad ? { bad } : {}) });
     if (a.log.length > 40) a.log.pop();
   }
 
@@ -180,14 +182,14 @@ export class Simulation {
   }
 
   private startWork(a: LiveAgent) {
-    const { station, text, tool, duration } = a.steps[a.idx];
+    const { station, text, tool, duration, bad } = a.steps[a.idx];
     a.phase = 'work';
     a.left = duration * (0.8 + Math.random() * 0.45);
     a.tool = tool;
     a.fx = 0;
     a.fy = STATIONS[station].top ? -1 : 1;
     if (this.counting && this.calls[tool] !== undefined) this.calls[tool]++;
-    this.addLog(a, text, this.kindOf(tool), tool);
+    this.addLog(a, text, this.kindOf(tool), tool, bad);
   }
 
   private update(a: LiveAgent, dt: number) {

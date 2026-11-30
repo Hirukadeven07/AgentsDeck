@@ -22,7 +22,7 @@ const isDone = (api: EvalsApi, id: string) => isReviewed(api.evals.reviews, id);
  * The AI evals tab. `project` is the connected project's name, which the project filter starts on when it has sessions.
  * `open` is a session asked for from elsewhere, such as an agent's window; a new `n` opens it again.
  */
-export function EvalsView({ api, project, open: asked }: { api: EvalsApi; project?: string; open?: { id: string; n: number } | null }) {
+export function EvalsView({ api, project, open: asked, onPlay }: { api: EvalsApi; project?: string; open?: { id: string; n: number } | null; onPlay?: (t: Trace) => void }) {
   const [screen, setScreen] = useState<Screen>(asked ? { kind: 'trace', id: asked.id, from: { kind: 'overview' } } : { kind: 'overview' });
   useEffect(() => {
     if (asked) setScreen({ kind: 'trace', id: asked.id, from: { kind: 'overview' } });
@@ -150,6 +150,7 @@ export function EvalsView({ api, project, open: asked }: { api: EvalsApi; projec
             backLabel={screen.from.kind === 'queue' ? 'Back to review queue' : screen.from.kind === 'overview' ? 'Back to overview' : 'Back to list'}
             onBack={() => setScreen(screen.from)}
             onOpen={open(screen.from)}
+            onPlay={onPlay}
           />
         )}
       </div>
@@ -178,10 +179,12 @@ interface TraceScreenProps {
   backLabel: string;
   onBack(): void;
   onOpen(id: string): void;
+  /** Replays the session on the agent floor. */
+  onPlay?(t: Trace): void;
 }
 
 /** One session opened from a list, with its review; Back goes to that list. */
-export function TraceScreen({ api, id, ids, backLabel, onBack, onOpen }: TraceScreenProps) {
+export function TraceScreen({ api, id, ids, backLabel, onBack, onOpen, onPlay }: TraceScreenProps) {
   const t = api.traces.find((x) => x.id === id);
   const results = api.results.get(id);
   // a session no longer in its list is reviewed on its own
@@ -191,9 +194,16 @@ export function TraceScreen({ api, id, ids, backLabel, onBack, onOpen }: TraceSc
     <section className="evals-card">
       <div className="evals-list-head">
         <h2 {...screenHead}>{t?.title ?? 'Session not found'}</h2>
-        <button type="button" className="evals-quiet" onClick={onBack}>
-          {backLabel}
-        </button>
+        <div className="evals-connect-row">
+          {t && onPlay && (
+            <button type="button" className="evals-go" onClick={() => onPlay(t)}>
+              Play on the floor
+            </button>
+          )}
+          <button type="button" className="evals-quiet" onClick={onBack}>
+            {backLabel}
+          </button>
+        </div>
       </div>
       {t && results ? (
         // keyed by session, so folds and tool details opened in one session start closed in the next

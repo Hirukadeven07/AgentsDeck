@@ -2,11 +2,12 @@ import { fmtTime, type LiveAgent } from '../sim/simulation';
 import { STATIONS } from '../world/floor';
 import { useApp } from './actions';
 import { StaticChip } from './Chips';
+import { StepList } from './StepList';
 
 const SPEEDS: [number, string][] = [[0, 'Pause'], [1, '1×'], [3, '3×']];
 
 /** `project` is the connected project's name, or undefined for the demo team. */
-export function SidePanel({ sel, speed, onSpeed, project }: { sel: string; speed: number; onSpeed: (s: number) => void; project?: string }) {
+export function SidePanel({ sel, speed, onSpeed, project, replaying }: { sel: string; speed: number; onSpeed: (s: number) => void; project?: string; replaying?: boolean }) {
   const { sim, data, actions } = useApp();
   // a connected project has nobody on the floor until live activity is wired up
   const a = sim.agents.find((x) => x.id === sel) ?? sim.agents[0];
@@ -19,7 +20,7 @@ export function SidePanel({ sel, speed, onSpeed, project }: { sel: string; speed
             <div className="clock">{fmtTime(sim.t)}</div>
             <div className="live">
               <i />
-              {project ? 'NOT LIVE YET · FROM YOUR PROJECT' : 'LIVE · MOCK DATA'}
+              {replaying ? 'REPLAY · ONE SESSION' : project ? 'NOT LIVE YET · FROM YOUR PROJECT' : 'LIVE · MOCK DATA'}
             </div>
           </div>
           {/* with nobody on the floor there is nothing to pause or speed up */}
@@ -38,7 +39,7 @@ export function SidePanel({ sel, speed, onSpeed, project }: { sel: string; speed
       <div className="p-sec">
         <div className="p-h">Agents on the floor</div>
         {!a && (
-          <p className="p-empty">No agents on the floor yet. Live activity is not connected, so every agent is on the roster, waiting.</p>
+          <p className="p-empty">No agents on the floor yet. Live activity is not connected, so every agent is on the roster, waiting. Open a session in AI evals and choose Play on the floor to watch one here.</p>
         )}
         <div className="roster">
           {sim.agents.map((ag) => (
@@ -47,7 +48,7 @@ export function SidePanel({ sel, speed, onSpeed, project }: { sel: string; speed
               <span className="nm">
                 {ag.name} <span className="role">{ag.role}</span>
               </span>
-              <span className="st">{ag.phase === 'walk' ? 'Walking to ' + STATIONS[ag.steps[ag.idx].station].name : ag.steps[ag.idx].text}</span>
+              <span className="st">{ag.phase === 'walk' ? 'Walking to ' + STATIONS[ag.steps[ag.idx].station].name : ag.phase === 'wait' ? (ag.log[0]?.text ?? 'Waiting') : ag.steps[ag.idx].text}</span>
             </button>
           ))}
         </div>
@@ -111,20 +112,13 @@ function Following({ a }: { a: LiveAgent }) {
         </div>
         <div>{cur.text}</div>
       </div>
-      <ol className="steps">
-        {a.steps.map((s, i) => (
-          <li key={i} className={i === a.idx ? 'cur' : ''}>
-            <b>{i < a.idx ? '✓' : i === a.idx ? '▸' : i + 1}</b>
-            <span>{s.text}</span>
-          </li>
-        ))}
-      </ol>
+      <StepList steps={a.steps} idx={a.idx} />
       <div className="p-h">Activity</div>
       <ul className="log">
         {a.log.slice(0, 9).map((l) => (
           <li key={l.t + l.text}>
             <time>{fmtTime(l.t)}</time>
-            <span className={l.k === 'walk' ? 'walk' : l.k === 'done' ? 'done' : ''}>{l.text}</span>
+            <span className={[l.k === 'walk' ? 'walk' : l.k === 'done' ? 'done' : '', l.bad ? 'bad' : ''].join(' ').trim() || undefined}>{l.text}</span>
           </li>
         ))}
       </ul>

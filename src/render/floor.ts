@@ -37,6 +37,9 @@ const ITEMS: Item[] = PROPS.flatMap((p) => (p.kind === 'shelf' ? segs(p) : [p]))
 /** Everything that casts a shadow and never moves. Built once, so the shadow cache sees the same list each frame. */
 const SHADOW_VOLS = [...ITEMS, ...WALLS.back.filter((b) => b.kind === 'wall'), ...GLASS.map((p) => ({ ...p, h: 0.25 }))];
 
+/** A failing step, matching the evals tab's error red. */
+const BAD = '#b42318';
+
 const headZ = (a: LiveAgent) => (a.phase === 'work' && SEATED.has(a.seat.st) ? 1.22 : 1.06);
 
 function drawFigure(c: Ctx, pr: Proj, a: LiveAgent, S: number, t: number, lw: number, s: RenderState) {
@@ -248,18 +251,21 @@ export function drawFloor(ctx: Ctx, cw: number, ch: number, t: number, s: Render
     ctx.fill();
     const k = a.phase === 'work' ? sim.kindOf(a.tool) : 'walk';
     const mark = k === 'sl' ? '○ ' : k === 'sf' ? '● ' : '';
-    const txt = a.name.toUpperCase() + '  ' + (a.phase === 'work' ? mark + shortTool(a.tool) : '→ ' + STATIONS[a.seat.st].code);
+    const doing = a.phase === 'work' ? mark + shortTool(a.tool) : a.phase === 'wait' ? '· ' + STATIONS[a.seat.st].code : '→ ' + STATIONS[a.seat.st].code;
+    // a replayed step that failed a process check shows in red while the agent works it
+    const bad = a.phase === 'work' && !!a.steps[a.idx]?.bad;
+    const txt = a.name.toUpperCase() + '  ' + (bad ? '✕ ' : '') + doing;
     const fs = Math.max(9.5, Math.min(12.5, S * 0.4));
     ctx.font = `500 ${fs}px "IBM Plex Mono", monospace`;
     const tw = ctx.measureText(txt).width + 10;
     const bx = lx + S * 0.35;
     const by = ly - fs * 0.75;
-    ctx.fillStyle = isSel ? INK : 'rgba(251,251,249,.94)';
+    ctx.fillStyle = bad ? BAD : isSel ? INK : 'rgba(251,251,249,.94)';
     ctx.fillRect(bx, by, tw, fs * 1.5);
-    ctx.strokeStyle = INK;
+    ctx.strokeStyle = bad ? BAD : INK;
     ctx.lineWidth = 0.8;
     ctx.strokeRect(bx + 0.5, by + 0.5, tw - 1, fs * 1.5 - 1);
-    ctx.fillStyle = isSel ? PAPER : INK;
+    ctx.fillStyle = bad || isSel ? PAPER : INK;
     ctx.textAlign = 'left';
     ctx.fillText(txt, bx + 5, ly + 0.5);
     const base = pr(a.x, a.y, 0.5);

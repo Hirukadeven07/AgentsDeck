@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { AgentsDeckData } from './data/types';
 import type { Trace } from './evals/types';
 import { agentUses } from './evals/usage';
+import { planReplay, Replay, replayId } from './sim/replay';
 import { Simulation } from './sim/simulation';
 import type { Hit, OpenTarget, RenderState, ViewId } from './render';
 import { AppContext, type Actions } from './components/actions';
@@ -44,10 +45,15 @@ interface AppProps {
   onSessions?: () => void;
   /** Opens one session in the AI evals tab. */
   onOpenSession?: (traceId: string) => void;
+  /** A session to replay on the agent floor in place of the team's own activity; a new `n` restarts it. */
+  replay?: { trace: Trace; n: number } | null;
+  onReplay?: () => void;
+  onEndReplay?: () => void;
 }
 
-export function App({ data, project, bar, evals, sessions, onSessions, onOpenSession }: AppProps) {
-  const sim = useMemo(() => new Simulation(data), [data]);
+export function App({ data, project, bar, evals, sessions, onSessions, onOpenSession, replay, onReplay, onEndReplay }: AppProps) {
+  const replayer = useMemo(() => (replay ? new Replay(planReplay(replay.trace, data.skills)) : null), [replay, data]);
+  const sim = useMemo(() => new Simulation(data, replayer ?? undefined), [data, replayer]);
   // follows the OS setting live, so turning on Reduce motion takes effect without a reload
   const reduce = useMediaQuery('(prefers-reduced-motion: reduce)');
   const [view, setViewState] = useState<ViewId>(layerFromHash);
@@ -97,6 +103,17 @@ export function App({ data, project, bar, evals, sessions, onSessions, onOpenSes
       /* sandboxed */
     }
   }, []);
+
+  // a replay opens on the agent floor, following the main agent
+  useEffect(() => {
+    if (!replay) return;
+    setView('axon');
+    setSel(replayId('main'));
+  }, [replay, setView]);
+  // after a replay, follow the team's first agent again
+  useEffect(() => {
+    if (!replay) setSel((cur) => (cur.startsWith('replay:') ? (data.floorAgents[0]?.id ?? '') : cur));
+  }, [replay, data]);
 
   // name the browser tab after the layer, so a shared #skills link reads "Skills layer · AgentsDeck"
   useEffect(() => {
@@ -176,7 +193,7 @@ export function App({ data, project, bar, evals, sessions, onSessions, onOpenSes
             <h1>Your agents, as an office</h1>
             <p className="lede">
               Every agent and skill AgentsDeck found in <b>{project}</b>. The roster lines up the agents by level, and the skills layer holds each skill in its own rack. Tap any of
-              them to see what it does. Agents will walk the floor once live activity can be connected.
+              them to see what it does. To watch them work, open a session in AI evals and choose <b>Play on the floor</b>.
             </p>
           </header>
         ) : (
@@ -190,6 +207,34 @@ export function App({ data, project, bar, evals, sessions, onSessions, onOpenSes
           {bar}
         </div>
 
+        {replay && view !== 'evals' && (
+          <div className="replay-bar" role="status">
+            <span>
+              {replayer?.finished ? 'Replay finished' : 'Replaying'}: <b>{replay.trace.title}</b>
+            </span>
+            <span className="replay-actions">
+              <button type="button" onClick={onReplay}>
+                Replay
+              </button>
+              {onOpenSession && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenSession(replay.trace.id);
+                    setView('evals');
+                    onEndReplay?.();
+                  }}
+                >
+                  Back to evals
+                </button>
+              )}
+              <button type="button" onClick={onEndReplay}>
+                {project ? 'Close' : 'Back to the demo floor'}
+              </button>
+            </span>
+          </div>
+        )}
+
         {view === 'evals' ? (
           evals
         ) : (
@@ -198,7 +243,7 @@ export function App({ data, project, bar, evals, sessions, onSessions, onOpenSes
               <Pager page={shownPage} pages={pages} what={view === 'skills' ? 'Skill racks' : 'Agents'} onPage={setPage} />
               {open && <DetailWindow open={open} tab={tab} onTab={setTab} />}
             </Stage>
-            <SidePanel sel={sel} speed={speed} onSpeed={setSpeed} project={project} />
+            <SidePanel sel={sel} speed={speed} onSpeed={setSpeed} project={project} replaying={!!replay} />
           </div>
         )}
 
