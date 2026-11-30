@@ -24,11 +24,14 @@ The words AgentsDeck uses for its own ideas. Use them as written here in code, i
 - **Connected project**: the `AgentsDeckData` built from a user's own source, as opposed to the **demo team** from the mock data.
 - **Primary agent**: the agent a platform runs by default, described by an instructions file such as `CLAUDE.md`, `AGENTS.md` or `GEMINI.md`. Shown at L3.
 - **Custom agent**: an agent a user defines for a platform, such as a Claude Code subagent in `.claude/agents/`. Shown at L2. Avoid: subagent, except when quoting a platform's own docs.
+- **Built-in agent**: a sub-agent type a platform ships, such as Claude Code's `general-purpose`, `Explore` and `Plan`. Shown at L2 beside custom agents.
 
 ## AI evals
 
 - **Trace**: one session from start to end. Avoid: run, span.
 - **Step**: one message, tool call or tool result in a trace.
+- **Sub-agent**: an agent another agent starts during a trace to do one task, such as a Claude Code `Task`/`Agent` call. Its type is a custom or built-in agent. Its steps belong to the trace it ran in.
+- **Replay**: a trace acted out on the agent floor, the main agent and its sub-agents walking to the station each step needs.
 - **Trace source**: where traces come from: a picked folder of session logs now, a local helper later.
 - **Check**: a code rule that returns pass or fail for one trace, with the step that failed.
 - **Pass-all rate**: the share of traces that pass every check.
