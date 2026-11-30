@@ -14,7 +14,9 @@ export function agentWindow(id: string, { sim, data, actions, uses }: AppCtx): W
   const note = a && st
     ? a.phase === 'work'
       ? <>● Working. Running <b>{a.tool}</b> at {st.code} {st.name}.</>
-      : <>● On the floor, walking to {st.name}.</>
+      : a.phase === 'walk'
+        ? <>● On the floor, walking to {st.name}.</>
+        : <>● On the floor, waiting at {st.code} {st.name}.</>
     : I.status === 'idle'
       ? I.last ? `○ Idle. Last finished “${I.last}” ${I.ago}.` : '○ Idle. Not working on anything right now.'
       : I.last ? `◌ Offline. Last seen ${I.ago} after “${I.last}”.` : '◌ Offline.';

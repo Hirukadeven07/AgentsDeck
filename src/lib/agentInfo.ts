@@ -46,10 +46,10 @@ export function getAgentInfo(id: string, sim: Simulation, data: AgentsDeckData):
       name: live.name,
       role: live.role,
       stats: live.stats,
-      status: live.phase === 'work' ? 'working' : 'walking',
+      status: live.phase === 'work' ? 'working' : live.phase === 'walk' ? 'walking' : 'idle',
       skills: [...new Set(used.filter((x) => data.skills[x]))],
       tools: [...new Set(used.filter((x) => !data.skills[x]))],
-      where: live.phase === 'work' ? `At ${st.code} ${st.name}` : `Walking to ${st.name}`,
+      where: live.phase === 'walk' ? `Walking to ${st.name}` : `At ${st.code} ${st.name}`,
     };
   }
   const e = data.offFloorAgents.find((a) => a.id === id);

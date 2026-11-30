@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { mockData } from '../data/mock';
+import type { FloorAgent, StationId } from '../data/types';
 import { STATIONS } from '../world/floor';
-import { Simulation } from './simulation';
+import { Simulation, type Driver } from './simulation';
 
 describe('Simulation', () => {
   it('puts every floor agent on the floor, mid-task, after warming up', () => {
@@ -63,5 +64,74 @@ describe('Simulation', () => {
       expect(a.log.length).toBeLessThanOrEqual(40);
       for (let i = 1; i < a.log.length; i++) expect(a.log[i - 1].t).toBeGreaterThanOrEqual(a.log[i].t);
     }
+  });
+});
+
+describe('Simulation with a driver', () => {
+  const agent = (id: string, stations: StationId[]): FloorAgent => ({
+    id,
+    name: id,
+    role: 'Test agent',
+    task: 'Test',
+    stats: {},
+    steps: stations.map((station, k) => ({ station, text: `step ${k + 1}`, tool: 'Read', duration: 1 })),
+  });
+
+  it('starts empty, and agents come, work the steps they are given, wait and leave', () => {
+    const done: string[] = [];
+    const driver: Driver = {
+      done(sim, a) {
+        done.push(`${a.id}:${a.idx}`);
+        if (a.idx + 1 < a.steps.length) sim.go(a, a.idx + 1);
+        else sim.remove(a.id);
+      },
+    };
+    const sim = new Simulation(mockData, driver);
+    expect(sim.agents).toEqual([]);
+    const a = sim.add(agent('x', ['archive', 'terminal']), 'dispatch');
+    expect(a.phase).toBe('wait');
+    expect(a.seat.st).toBe('dispatch');
+    sim.go(a, 0);
+    expect(a.phase).toBe('walk');
+    sim.step(60);
+    expect(done).toEqual(['x:0', 'x:1']);
+    expect(sim.agents).toEqual([]);
+    expect(a.log.map((l) => l.text)).toEqual(['step 2', 'Walking to Terminal desks', 'step 1', 'Walking to File archive']);
+  });
+
+  it('leaves an agent waiting until its driver moves it on', () => {
+    const sim = new Simulation(mockData, { done() {} });
+    const a = sim.add(agent('y', ['dispatch']), 'dispatch');
+    sim.go(a, 0);
+    expect(a.phase).toBe('work');
+    sim.step(10);
+    expect(a.phase).toBe('wait');
+    expect(sim.agents).toHaveLength(1);
+  });
+
+  it('calls tick before agents move, so a driver can bring agents on over time', () => {
+    let brought = false;
+    const sim = new Simulation(mockData, {
+      tick(s) {
+        if (!brought && s.t > 2) {
+          brought = true;
+          s.go(s.add(agent('z', ['web']), 'dispatch'), 0);
+        }
+      },
+      done() {},
+    });
+    sim.step(1);
+    expect(sim.agents).toHaveLength(0);
+    sim.step(2);
+    expect(sim.agents.map((a) => a.id)).toEqual(['z']);
+  });
+
+  it('frees a seat when its agent leaves', () => {
+    const sim = new Simulation(mockData, { done() {} });
+    const seats = STATIONS.archive.seats.length;
+    for (let k = 0; k < seats; k++) sim.add(agent(`a${k}`, ['archive']), 'archive');
+    expect(sim.add(agent('extra', ['archive']), 'archive').seat.i).toBe(-1);
+    sim.remove('a0');
+    expect(sim.add(agent('next', ['archive']), 'archive').seat.i).toBe(0);
   });
 });
