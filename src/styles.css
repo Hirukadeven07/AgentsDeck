@@ -123,6 +123,10 @@ button.chip { cursor: pointer; }
 .skw-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .skw-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 6px 0; border-bottom: 1px solid #ececE8; font-size: 12px; }
 .skw-list li:last-child { border-bottom: 0; }
+.skw-uses { display: grid; gap: 8px; }
+.skw-uses .skw-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.skw-link { appearance: none; border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; overflow-wrap: anywhere; }
+.skw-bad { color: #b42318; }
 .skw-list .m { font-family: var(--f-mono); overflow-wrap: anywhere; }
 .skw-list .r { color: #77776f; font: 400 11px var(--f-mono); text-align: right; }
 .skw-callers { display: flex; flex-wrap: wrap; gap: 6px; }

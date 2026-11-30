@@ -42,7 +42,7 @@ describe('claudeCode adapter', () => {
 
   it('reads custom agents, including ones in subfolders', async () => {
     const { agents } = await claudeCode.parse(project);
-    expect(agents.slice(1)).toEqual([
+    expect(agents.slice(1).filter((a) => !a.origin.builtIn)).toEqual([
       {
         id: 'code-reviewer',
         name: 'code-reviewer',
@@ -91,7 +91,7 @@ describe('claudeCode adapter', () => {
 
   it('uses the file name for an agent without a name, and warns about a missing description', async () => {
     const { agents, warnings } = await claudeCode.parse(memoryTree({ '.claude/agents/helper.md': 'Just help.' }));
-    expect(agents.map((a) => a.id)).toEqual(['claude-code', 'helper']);
+    expect(agents.map((a) => a.id)).toEqual(['claude-code', 'helper', 'general-purpose', 'Explore', 'Plan']);
     expect(warnings).toEqual(['.claude/agents/helper.md has no description']);
   });
 
@@ -157,6 +157,27 @@ describe('claudeCode adapter', () => {
         'agents/helper.md': md('name: helper\ndescription: Helps.', 'Help.'),
       }));
       expect(agents.map((a) => a.id)).toEqual(['solo:helper']);
+    });
+  });
+
+  describe('built-in agents', () => {
+    it('adds the built-in sub-agents to a project that uses Claude Code', async () => {
+      const { agents } = await claudeCode.parse(memoryTree({ 'CLAUDE.md': 'Use pnpm.' }));
+      expect(agents.filter((a) => a.origin.builtIn).map((a) => [a.id, a.kind, a.origin.path])).toEqual([
+        ['general-purpose', 'custom', ''],
+        ['Explore', 'custom', ''],
+        ['Plan', 'custom', ''],
+      ]);
+    });
+
+    it('leaves one out when the project defines its own agent by that name', async () => {
+      const { agents } = await claudeCode.parse(memoryTree({ 'CLAUDE.md': 'x', '.claude/agents/explore.md': '---\nname: explore\ndescription: Ours.\n---\nBody' }));
+      expect(agents.filter((a) => a.name.toLowerCase() === 'explore').map((a) => a.description)).toEqual(['Ours.']);
+    });
+
+    it('adds none to a folder that only ships a plugin', async () => {
+      const { agents } = await claudeCode.parse(memoryTree({ '.claude-plugin/plugin.json': '{"name":"p"}', 'agents/a.md': '---\nname: a\ndescription: A.\n---\n' }));
+      expect(agents.some((a) => a.origin.builtIn)).toBe(false);
     });
   });
 });

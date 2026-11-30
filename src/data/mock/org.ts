@@ -13,7 +13,7 @@ export const ROOMS: Record<StationId, RoomInfo> = {
 
 export const TIERS: Tier[] = [
   { level: 3, name: 'ORCHESTRATORS', agentIds: ['vega', 'orion'] },
-  { level: 2, name: 'SPECIALISTS', agentIds: ['juniper', 'rook', 'sable', 'lumen'] },
+  { level: 2, name: 'SPECIALISTS', agentIds: ['juniper', 'rook', 'sable', 'lumen', 'general-purpose', 'Explore'] },
   { level: 1, name: 'WORKERS', agentIds: ['atlas', 'pico', 'nova', 'quill', 'tern'] },
 ];
 

@@ -40,7 +40,8 @@ AgentsDeck reads these files:
 
 Once connected:
 
-- **The roster** shows your main agents at L3, your custom agents at L2, and CrewAI agents at L1.
+- **The roster** shows your main agents at L3, your custom agents at L2, and CrewAI agents at L1. A Claude Code project also gets the sub-agents Claude Code ships, `general-purpose`, `Explore` and `Plan`, at L2.
+- **An agent's window** shows how it did in your sessions once you've connected them in AI evals: how often it was used, how often it passed every check, and its latest tasks. Tap one to open that session in AI evals. Sessions count for a project when their folder has the same name as the project.
 - **The skills layer** gives each skill its own rack.
 - **A detail window** shows an agent's description, its instructions, and the file it came from. Tap any agent or rack to open it.
 - **Big projects** are shown a page at a time.

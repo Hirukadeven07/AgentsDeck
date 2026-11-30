@@ -69,4 +69,7 @@ export const OFF_FLOOR_AGENTS = [
   { id: 'nova', name: 'Nova', role: 'Data agent', status: 'idle' as const, skills: ['csv-parse', 'vector-index', 'kv-cache'], tools: ['bash', 'read_file', 'write_file'], last: 'Re-indexed the tickets collection', ago: '6 min ago' },
   { id: 'quill', name: 'Quill', role: 'Support triage agent', status: 'idle' as const, skills: ['summarize', 'memory', 'regex-extract'], tools: ['read_ticket', 'handoff'], last: 'Triaged 14 support emails', ago: '22 min ago' },
   { id: 'tern', name: 'Tern', role: 'QA agent', status: 'offline' as const, skills: ['test-runner', 'session-browser', 'image-resize'], tools: ['bash', 'web_fetch'], last: 'Ran the nightly end-to-end suite', ago: 'today, 02:10' },
+  // sub-agent types the demo sessions in AI evals start: their window shows those uses
+  { id: 'general-purpose', name: 'general-purpose', role: 'Built-in sub-agent', status: 'idle' as const, skills: [], tools: ['read_file', 'bash', 'web_search'], sessionAgent: 'general-purpose', description: 'Researches questions and carries out multi-step tasks another agent hands it.' },
+  { id: 'Explore', name: 'Explore', role: 'Built-in sub-agent', status: 'idle' as const, skills: [], tools: ['read_file', 'bash'], sessionAgent: 'Explore', description: 'A fast, read-only agent for finding files and understanding a codebase.' },
 ];

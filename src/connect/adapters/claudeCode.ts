@@ -11,6 +11,7 @@ import { addMcpJson, markdownAgent, markdownCommand, readJson, serverNames } fro
  * - custom agents (subagents) in `.claude/agents/`, at any depth and in subprojects
  * - slash commands in `.claude/commands/`, as skills
  * - MCP servers in `.mcp.json`
+ * - Claude Code's built-in sub-agents (`general-purpose`, `Explore`, `Plan`), which every such project can start
  * - plugins: a folder with `.claude-plugin/plugin.json`, whose `agents/`, `commands/` and
  *   MCP servers are namespaced as `plugin:name`
  * `SKILL.md` files are left to the agent-skills adapter.
@@ -19,6 +20,13 @@ import { addMcpJson, markdownAgent, markdownCommand, readJson, serverNames } fro
 const origin = (path: string): Origin => ({ platform: 'claude-code', path });
 
 const MANIFEST = '.claude-plugin/plugin.json';
+
+/** The sub-agents Claude Code ships, which any project using it can start. */
+export const BUILT_IN_AGENTS: { name: string; description: string; tools: string[] }[] = [
+  { name: 'general-purpose', description: 'Researches complex questions, searches code and carries out multi-step tasks.', tools: ['*'] },
+  { name: 'Explore', description: 'A fast, read-only agent for finding files and understanding a codebase.', tools: ['Read', 'Grep', 'Glob', 'Bash'] },
+  { name: 'Plan', description: 'Researches the codebase to plan a change, without editing anything.', tools: ['Read', 'Grep', 'Glob', 'Bash'] },
+];
 
 /** Folders that hold a plugin: the folder above each `.claude-plugin/plugin.json`, as '' or 'a/b/'. */
 const pluginRoots = (tree: FileTree) => tree.find('**/' + MANIFEST).map((p) => p.slice(0, p.length - MANIFEST.length));
@@ -73,6 +81,14 @@ export const claudeCode: Adapter = {
       if (skill) out.skills.push(skill);
     }
     if (!rootIsPlugin && tree.has('.mcp.json')) await addMcpJson(tree, '.mcp.json', 'claude-code', '', out);
+
+    // the built-in sub-agents, unless the project defines its own agent by that name
+    if (usesClaudeCode(tree, rootIsPlugin)) {
+      const taken = new Set(out.agents.map((a) => a.name.toLowerCase()));
+      for (const b of BUILT_IN_AGENTS.filter((b) => !taken.has(b.name.toLowerCase()))) {
+        out.agents.push({ id: b.name, name: b.name, kind: 'custom', description: b.description, tools: b.tools, skills: [], origin: { platform: 'claude-code', path: '', builtIn: true } });
+      }
+    }
 
     // plugins
     for (const root of plugins) {

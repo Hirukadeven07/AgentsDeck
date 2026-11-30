@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { AgentsDeckData } from './data/types';
+import type { Trace } from './evals/types';
+import { agentUses } from './evals/usage';
 import { Simulation } from './sim/simulation';
 import type { Hit, OpenTarget, RenderState, ViewId } from './render';
 import { AppContext, type Actions } from './components/actions';
@@ -31,7 +33,20 @@ const sameTarget =(a: OpenTarget | null, b: OpenTarget) => !!a && a.type === b.t
  * `project` is the connected project's name, or undefined for the demo team. `bar` sits beside the
  * layer toggle: the connect button, or the connected project.
  */
-export function App({ data, project, bar, evals }: { data: AgentsDeckData; project?: string; bar?: ReactNode; evals?: ReactNode }) {
+interface AppProps {
+  data: AgentsDeckData;
+  project?: string;
+  bar?: ReactNode;
+  evals?: ReactNode;
+  /** The sessions this team's agents ran in, for each agent's uses and pass rate. */
+  sessions?: Trace[];
+  /** Asks for the sessions to load: they load only once something shows them. */
+  onSessions?: () => void;
+  /** Opens one session in the AI evals tab. */
+  onOpenSession?: (traceId: string) => void;
+}
+
+export function App({ data, project, bar, evals, sessions, onSessions, onOpenSession }: AppProps) {
   const sim = useMemo(() => new Simulation(data), [data]);
   // follows the OS setting live, so turning on Reduce motion takes effect without a reload
   const reduce = useMediaQuery('(prefers-reduced-motion: reduce)');
@@ -123,16 +138,31 @@ export function App({ data, project, bar, evals }: { data: AgentsDeckData; proje
       },
       close: () => setOpen(null),
       setView,
+      ...(onOpenSession
+        ? {
+            openSession: (id: string) => {
+              onOpenSession(id);
+              setView('evals');
+            },
+          }
+        : {}),
     }),
-    [setView],
+    [setView, onOpenSession],
   );
+
+  // an agent's window shows its sessions, so they load the first time one opens
+  const agentOpen = open?.type === 'agent';
+  useEffect(() => {
+    if (agentOpen) onSessions?.();
+  }, [agentOpen, onSessions]);
+  const uses = useMemo(() => agentUses(sessions ?? []), [sessions]);
 
   const onTap = (target: Hit['target']) => {
     if (target.type === 'follow') actions.follow(target.id);
     else actions.open(target);
   };
 
-  const ctx = useMemo(() => ({ data, sim, actions }), [data, sim, actions]);
+  const ctx = useMemo(() => ({ data, sim, actions, uses }), [data, sim, actions, uses]);
 
   return (
     <AppContext.Provider value={ctx}>

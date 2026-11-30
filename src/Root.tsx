@@ -1,9 +1,10 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App } from './App';
 import { ProjectBar, type ProjectStatus } from './components/ProjectBar';
 import type { Connected } from './connect/connect';
 import { addressFor, forgetProject, loadProject, saveProject, startWith } from './connect/remember';
 import { mockData } from './data/mock';
+import { projectMatches } from './evals/project';
 import { useEvals } from './evals/useEvals';
 import { browserStore } from './lib/browserStore';
 
@@ -20,6 +21,15 @@ export function Root() {
   const [project, setProject] = useState<Connected | null>(start.show);
   const [status, setStatus] = useState<ProjectStatus>(start.connect ? { connecting: start.connect } : {});
   const [connecting, setConnecting] = useState(false);
+  // a session to open in the AI evals tab, asked for from an agent's window; `n` makes asking twice open it twice
+  const [openSession, setOpenSession] = useState<{ id: string; n: number } | null>(null);
+  const onOpenSession = useCallback((id: string) => setOpenSession((o) => ({ id, n: (o?.n ?? 0) + 1 })), []);
+  // a connected project's agents ran in the sessions from its folder; the demo team in the demo sessions
+  const name = project?.name;
+  const sessions = useMemo(
+    () => (name ? evals.traces.filter((t) => projectMatches(t.project, name)) : evals.demo ? evals.traces : []),
+    [name, evals.traces, evals.demo],
+  );
 
   const show = useCallback(
     (p: Connected | null) => {
@@ -50,9 +60,12 @@ export function Root() {
         key={project?.name ?? 'demo'}
         data={project?.data ?? mockData}
         project={project?.name}
+        sessions={sessions}
+        onSessions={evals.start}
+        onOpenSession={onOpenSession}
         evals={
           <Suspense fallback={<p className="evals-wait">Opening AI evals…</p>}>
-            <EvalsView api={evals} project={project?.name} />
+            <EvalsView api={evals} project={project?.name} open={openSession} />
           </Suspense>
         }
         bar={
