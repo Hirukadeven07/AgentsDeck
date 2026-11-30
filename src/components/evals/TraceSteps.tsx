@@ -1,4 +1,5 @@
-import { Fragment, memo, useState, type ReactNode } from 'react';
+import { Fragment, memo, useMemo, useState, type ReactNode } from 'react';
+import { agentIds, agentLabel, MAIN } from '../../evals/agents';
 import type { CheckResults } from '../../evals/checks';
 import { toolLabel } from '../../evals/project';
 import { firstFailure } from '../../evals/report';
@@ -43,14 +44,19 @@ export function layout(steps: Step[], keep: Set<number>): Part[] {
   const mark = (from: number, to: number) => shown.fill(1, Math.max(0, from), Math.min(n, to));
   mark(0, EDGE);
   mark(n - EDGE, n);
-  for (const k of keep) mark(k - AROUND, k + AROUND + 1);
+  // `keep` holds step numbers; the list may be one agent's steps only, so find each one's place in it
+  const place = new Map(steps.map((s, p) => [s.i, p]));
+  for (const k of keep) {
+    const p = place.get(k);
+    if (p !== undefined) mark(p - AROUND, p + AROUND + 1);
+  }
 
   const parts: Part[] = [];
   for (let at = 0; at < n; ) {
     let end = at;
     while (end < n && shown[end] === shown[at] && (shown[at] || end - at < CHUNK)) end++;
     const part = steps.slice(at, end);
-    parts.push(shown[at] ? { fold: false, steps: part } : { fold: true, steps: part, label: `Show ${part.length} more steps (${at + 1} to ${end})` });
+    parts.push(shown[at] ? { fold: false, steps: part } : { fold: true, steps: part, label: `Show ${part.length} more steps (${part[0].i + 1} to ${part[part.length - 1].i + 1})` });
     at = end;
   }
   return parts;
@@ -106,14 +112,39 @@ function StepRow({ step, type, first }: { step: Step; type?: string; first: bool
  * review beside it never re-renders thousands of rows.
  */
 export const TraceSteps = memo(function TraceSteps({ trace, results }: { trace: Trace; results: CheckResults }) {
+  // '' shows every agent's steps
+  const [agent, setAgent] = useState('');
   const first = firstFailure(trace, results);
   const keep = new Set(Object.values(results).flatMap((r) => (!r.pass && r.step !== undefined ? [r.step] : [])));
   const typeOf = (id: string) => trace.agents.find((a) => a.id === id)?.type;
   const rows = (steps: Step[]) => steps.map((s) => <StepRow key={s.i} step={s} type={typeOf(s.agent)} first={s.i === first} />);
+  const agents = useMemo(() => agentIds(trace).filter((id) => id !== MAIN || trace.steps.some((s) => s.agent === MAIN)), [trace]);
+  const steps = useMemo(() => (agent ? trace.steps.filter((s) => s.agent === agent) : trace.steps), [trace, agent]);
 
   return (
+    <div className="evals-steps-wrap">
+      {agents.length > 1 && (
+        <label className="evals-filter evals-agent-filter">
+          <span>Agent</span>
+          <select value={agent} onChange={(e) => setAgent(e.target.value)}>
+            <option value="">All agents</option>
+            {agents.map((id) => (
+              <option key={id} value={id}>
+                {agentLabel(trace, id)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <StepList parts={layout(steps, keep)} rows={rows} />
+    </div>
+  );
+});
+
+function StepList({ parts, rows }: { parts: Part[]; rows(steps: Step[]): ReactNode }) {
+  return (
     <ol className="evals-steps">
-      {layout(trace.steps, keep).map((p) =>
+      {parts.map((p) =>
         p.fold ? (
           <Fold key={p.steps[0].i} label={p.label}>
             {() => rows(p.steps)}
@@ -124,4 +155,4 @@ export const TraceSteps = memo(function TraceSteps({ trace, results }: { trace: 
       )}
     </ol>
   );
-});
+}

@@ -85,9 +85,10 @@ It opens on demo sessions, so you can see how it works. Choose **Connect session
 **What it shows:**
 
 - **Two figures.** How many sessions passed every process check, and how many of the sessions you reviewed failed.
-- **Five process checks.** Each is a code rule that passes or fails a session, and points to the first step that failed. They are *A tool call failed*, *You rejected or stopped it*, *Retried the same thing 3+ times*, *Ended without a final reply* and *A sub-agent hit an error*.
+- **Four process checks.** Each is a code rule that passes or fails a session, and points to the first step that failed. They are *A tool call failed*, *You rejected or stopped it*, *Retried the same thing 3+ times* and *Ended without a final reply*. Sub-agents (the agents a session hands work to, such as `Explore`) are held to the same checks as the main agent, and a failure names the sub-agent and its task.
+- **By agent.** How often each kind of agent passed every check on its own steps: the main agent, then each sub-agent type.
 - **Where it breaks.** A table of the last good step against the step where the first failure happened.
-- **A review queue** of up to 100 sessions: the ones that failed a check, the longest ones, and a random few, so failures the checks don't describe still turn up. Open one to read it step by step, then mark it pass or fail and add a note. Sessions that failed in the same way can be grouped into **failure types**. Once you have reviewed the whole queue, or there are sessions it left out, **New review queue** picks another. Your reviews are kept.
+- **A review queue** of up to 100 sessions: the ones that failed a check, the longest ones, and a random few, so failures the checks don't describe still turn up. Open one to read it step by step (the **Agent** menu shows one agent's steps at a time), then mark it pass or fail and add a note. Sessions that failed in the same way can be grouped into **failure types**. Once you have reviewed the whole queue, or there are sessions it left out, **New review queue** picks another. Your reviews are kept.
 
 While you review: `1` is pass, `2` is fail, `D` defers, `N` and `P` move to the next and previous session, and `?` lists the keys.
 

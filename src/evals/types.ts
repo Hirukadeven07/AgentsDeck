@@ -27,7 +27,12 @@ export interface Step {
 export interface SubAgent {
   id: string;
   type?: string;
+  /** Its task, from the call that started it. */
   description?: string;
+  /** The agent that started it: 'main' or another sub-agent's id. Missing on traces stored before it was read, which means 'main'. */
+  parent?: string;
+  /** The tool_use id of the `Task`/`Agent` call that started it, when known. */
+  callId?: string;
 }
 
 export interface Trace {

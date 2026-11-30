@@ -1,4 +1,5 @@
-import { CHECKS, type CheckId, type CheckResults } from './checks';
+import { agentType, MAIN, MAIN_TYPE } from './agents';
+import { agentChecks, CHECKS, passesAll, type CheckId, type CheckResults } from './checks';
 import type { EvalsState } from './reviews';
 import type { Step, Trace } from './types';
 
@@ -15,7 +16,11 @@ export interface Report {
   reviewFailed: number;
   failureTypes: { id: string; name: string; count: number }[];
   hotspot: Hotspot;
+  byAgent: AgentFigure[];
 }
+
+/** How one kind of agent did: every use of it across the sessions, and how many passed every check on their own steps. */
+export interface AgentFigure { type: string; uses: number; failed: number; passRate: number }
 
 const ratio = (n: number, of: number) => (of === 0 ? 0 : n / of);
 
@@ -61,6 +66,25 @@ export function hotspot(traces: Trace[], results: Map<string, CheckResults>, top
   return { rows, cols, counts };
 }
 
+/** One row per kind of agent: the main agent first, then sub-agent types by how often they were used. */
+export function byAgent(traces: Trace[]): AgentFigure[] {
+  const rows = new Map<string, { uses: number; failed: number }>();
+  for (const t of traces) {
+    for (const [agent, r] of agentChecks(t)) {
+      // a session always has a main agent entry, even when every step was a sub-agent's
+      if (agent === MAIN && !t.steps.some((s) => s.agent === MAIN)) continue;
+      const type = agentType(t, agent);
+      const row = rows.get(type) ?? { uses: 0, failed: 0 };
+      row.uses++;
+      if (!passesAll(r)) row.failed++;
+      rows.set(type, row);
+    }
+  }
+  return [...rows]
+    .map(([type, r]) => ({ type, ...r, passRate: ratio(r.uses - r.failed, r.uses) }))
+    .sort((a, b) => Number(b.type === MAIN_TYPE) - Number(a.type === MAIN_TYPE) || b.uses - a.uses || a.type.localeCompare(b.type));
+}
+
 export function buildReport(traces: Trace[], results: Map<string, CheckResults>, evals: EvalsState): Report {
   const have = traces.filter((t) => results.has(t.id));
   const passing = have.filter((t) => Object.values(results.get(t.id)!).every((c) => c.pass)).length;
@@ -86,5 +110,6 @@ export function buildReport(traces: Trace[], results: Map<string, CheckResults>,
     reviewFailed: fails.length,
     failureTypes,
     hotspot: hotspot(traces, results),
+    byAgent: byAgent(have),
   };
 }

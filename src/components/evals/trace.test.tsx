@@ -4,6 +4,7 @@ import { CHECKS, type CheckResults } from '../../evals/checks';
 import type { Review } from '../../evals/reviews';
 import { trace } from '../../evals/testing';
 import { TraceList } from './TraceList';
+import { layout } from './TraceSteps';
 import { TraceView } from './TraceView';
 
 const noop = () => {};
@@ -140,5 +141,42 @@ describe('TraceView', () => {
   it('avoids the words the glossary rules out', () => {
     const text = html.replace(/<[^>]+>/g, ' ').toLowerCase();
     expect(text).not.toMatch(/\b(run|runs|span|dashboard)\b/);
+  });
+});
+
+describe('TraceView agent filter', () => {
+  const withSub = trace(
+    [
+      { kind: 'user', text: 'go' },
+      { kind: 'tool_call', tool: 'Agent', callId: 'c1', text: '{}' },
+      { kind: 'assistant', agent: 'x1', text: 'found it' },
+      { kind: 'assistant', text: 'done' },
+    ],
+    { agents: [{ id: 'x1', type: 'Explore', description: 'Find the auth code', parent: 'main', callId: 'c1' }] },
+  );
+
+  it('lists every agent when a sub-agent ran', () => {
+    const html = renderToStaticMarkup(<TraceView trace={withSub} results={pass} />);
+    expect(html).toContain('All agents');
+    expect(html).toContain('<option value="main">Main agent</option>');
+    expect(html).toContain('<option value="x1">Explore · Find the auth code</option>');
+  });
+
+  it('has no filter when only the main agent ran', () => {
+    const html = renderToStaticMarkup(<TraceView trace={trace([{ kind: 'user', text: 'hi' }, { kind: 'assistant' }])} results={pass} />);
+    expect(html).not.toContain('All agents');
+  });
+});
+
+describe('layout of one agent in a long session', () => {
+  it('keeps the steps around a failure that sits deep in a filtered list', () => {
+    // 600 steps, every other one the sub-agent's: its step 501 is the failure
+    const t = trace(Array.from({ length: 600 }, (_, k) => ({ kind: 'assistant' as const, agent: k % 2 ? 'x1' : 'main' })));
+    const sub = t.steps.filter((s) => s.agent === 'x1');
+    const parts = layout(sub, new Set([501]));
+    const shown = parts.filter((p) => !p.fold).flatMap((p) => p.steps.map((s) => s.i));
+    expect(shown).toContain(501);
+    const fold = parts.find((p) => p.fold)!;
+    expect(fold.fold && fold.label).toBe(`Show ${fold.steps.length} more steps (${fold.steps[0].i + 1} to ${fold.steps.at(-1)!.i + 1})`);
   });
 });

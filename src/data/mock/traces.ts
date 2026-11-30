@@ -23,11 +23,11 @@ function tool(name: string, input: object, result: string, o: { error?: boolean;
   ];
 }
 
-/** A sub-agent's steps: the Task call, what the sub-agent did, then the Task result. */
-function task(description: string, agent: string, inner: Part[], result: string): Part[] {
-  const sub = inner.map((p) => ({ ...p, agent }));
+/** A sub-agent's steps: the Task call, what the sub-agent did and its reply, then the Task result. */
+function task(description: string, agent: string, inner: Part[], result: string, type = 'general-purpose'): Part[] {
+  const sub = [...inner, { kind: 'assistant' as const, text: result }].map((p) => ({ ...p, agent }));
   return [
-    { kind: 'tool_call', tool: 'Task', text: j({ description, subagent_type: 'general-purpose' }) },
+    { kind: 'tool_call', tool: 'Task', text: j({ description, subagent_type: type }) },
     ...sub,
     { kind: 'tool_result', tool: 'Task', text: result },
   ];
@@ -51,6 +51,11 @@ function session(s: Spec, ...parts: Part[][]): Trace {
     }
     return step;
   });
+  // each sub-agent was started by the main agent's Task call just before its first step
+  const agents = (s.agents ?? []).map((a): SubAgent => {
+    const first = steps.findIndex((p) => p.agent === a.id);
+    return { ...a, parent: 'main', callId: steps[first - 1]?.callId };
+  });
   return trace(steps, {
     id: s.id,
     project: s.project,
@@ -59,11 +64,11 @@ function session(s: Spec, ...parts: Part[][]): Trace {
     model: 'claude-sonnet-5-5',
     startedAt: start,
     endedAt: start + Math.max(0, steps.length - 1) * 7000,
-    agents: s.agents ?? [],
+    agents,
   });
 }
 
-const sub = (id: string, description: string): SubAgent => ({ id, type: 'general-purpose', description });
+const sub = (id: string, description: string, type = 'general-purpose'): SubAgent => ({ id, type, description });
 const read = (file: string, body: string) => tool('Read', { file_path: file }, body);
 const edit = (file: string, from: string, to: string) => tool('Edit', { file_path: file, old_string: from, new_string: to }, `The file ${file} has been updated.`);
 const bash = (command: string, out: string, error = false) => tool('Bash', { command }, out, { error });
@@ -123,12 +128,12 @@ export const mockTraces: Trace[] = [
     edit(`${INFRA}/backup.sh`, 'for d in /srv/data/*; do', 'for d in /srv/data/*; do\n  [ -z "$(ls -A "$d")" ] && continue'),
     bash('shellcheck backup.sh', 'No issues found'),
     reply('Empty folders are skipped now. shellcheck is clean.')),
-  session({ id: 'demo-08', project: 'shop-web', title: 'Audit the checkout flow for accessibility', daysAgo: 6, hour: 15, agents: [sub('agent-a1', 'Audit checkout accessibility')] },
+  session({ id: 'demo-08', project: 'shop-web', title: 'Audit the checkout flow for accessibility', daysAgo: 6, hour: 15, agents: [sub('agent-a1', 'Audit checkout accessibility', 'Explore')] },
     user('Audit the checkout flow for accessibility problems and fix the easy ones.'),
     task('Audit checkout accessibility', 'agent-a1', [
       ...grep('<input', 'src/checkout/Form.tsx:31: <input id="zip" />'),
       ...read(`${SHOP}/src/checkout/Form.tsx`, 'inputs without labels: zip, phone'),
-    ], 'Two inputs (zip, phone) have no label. The pay button has low contrast.'),
+    ], 'Two inputs (zip, phone) have no label. The pay button has low contrast.', 'Explore'),
     edit(`${SHOP}/src/checkout/Form.tsx`, '<input id="zip" />', '<label htmlFor="zip">ZIP code</label><input id="zip" />'),
     bash('npm test -- checkout', 'PASS 14 tests'),
     reply('Labelled the zip and phone inputs. The button contrast needs a design decision, so I left it.')),
@@ -139,12 +144,12 @@ export const mockTraces: Trace[] = [
       ...read(`${DOCS}/docs/api/auth.md`, 'Token endpoint now requires PKCE'),
     ], 'Auth now requires PKCE; /users gained a status filter; /export was removed.'),
     reply('Three changes: PKCE is required for auth, /users has a status filter, and /export is gone.')),
-  session({ id: 'demo-10', project: 'billing-api', title: 'Find why the webhook fires twice', daysAgo: 4, hour: 17, agents: [sub('agent-c1', 'Trace webhook delivery code')] },
+  session({ id: 'demo-10', project: 'billing-api', title: 'Find why the webhook fires twice', daysAgo: 4, hour: 17, agents: [sub('agent-c1', 'Trace webhook delivery code', 'Explore')] },
     user('Customers get every webhook twice. Find out why.'),
     task('Trace webhook delivery code', 'agent-c1', [
       ...grep('sendWebhook', 'src/hooks/deliver.ts:40: await sendWebhook(evt)'),
       ...read(`${BILL}/src/hooks/deliver.ts`, 'retry() wraps sendWebhook, and sendWebhook also retries'),
-    ], 'deliver.ts retries inside both sendWebhook and its caller, so a timeout sends twice.'),
+    ], 'deliver.ts retries inside both sendWebhook and its caller, so a timeout sends twice.', 'Explore'),
     edit(`${BILL}/src/hooks/deliver.ts`, 'await retry(() => sendWebhook(evt))', 'await sendWebhook(evt)'),
     bash('npm test -- hooks', 'PASS 12 tests'),
     reply('Retries were stacked in two places. I removed the outer one, and the hook tests pass.')),
@@ -208,7 +213,7 @@ export const mockTraces: Trace[] = [
     read(`${BILL}/src/routes/invoices.ts`, 'router.get("/invoices", ...)'),
     reply('Plan: add a refunds route, validate the invoice is paid, call the payment provider.'),
     user('Go ahead, and also email the customer.')),
-  // subagent-failed: the sub-agent hit an error, the main agent recovered
+  // tool-error in a sub-agent: it hit an error, then recovered
   session({ id: 'demo-19', project: 'docs-site', title: 'Check every code sample in the guides compiles', daysAgo: 6, hour: 17, agents: [sub('agent-d1', 'Compile all code samples')] },
     user('Check that every code sample in the guides compiles.'),
     task('Compile all code samples', 'agent-d1', [
@@ -217,7 +222,7 @@ export const mockTraces: Trace[] = [
       ...bash('node scripts/compile-samples.js', '32 samples compiled, 0 failed'),
     ], 'All 32 samples compile (after installing dependencies).'),
     reply('All 32 samples compile. The check script needed dependencies installed first.')),
-  // subagent-failed and unfinished: ends on a tool result
+  // tool-error in a sub-agent, and unfinished: the session ends on a tool result
   session({ id: 'demo-20', project: 'shop-web', title: 'Profile slow category page load', daysAgo: 0, hour: 12, agents: [sub('agent-e1', 'Profile category page queries')] },
     user('The category page takes 4 seconds to load. Find out why.'),
     task('Profile category page queries', 'agent-e1', [

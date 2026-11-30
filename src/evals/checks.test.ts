@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHECKS, isRejection, runChecks, type CheckId } from './checks';
+import { agentChecks, CHECKS, isRejection, passesAll, runChecks, type CheckId } from './checks';
 import { trace } from './testing';
 
 const run = (id: CheckId, t: ReturnType<typeof trace>) => CHECKS.find((c) => c.id === id)!.run(t);
@@ -15,13 +15,25 @@ describe('tool-error', () => {
     expect(r.step).toBe(1);
     expect(r.why).toContain('at step 2.');
   });
-  it('ignores rejections and sub-agent errors', () => {
-    const r = run('tool-error', trace([
-      { kind: 'tool_result', isError: true, text: REJECT },
-      { kind: 'tool_result', agent: 'a1', isError: true, text: 'boom' },
-    ]));
+  it('ignores rejections', () => {
+    const r = run('tool-error', trace([{ kind: 'tool_result', isError: true, text: REJECT }]));
     expect(r.pass).toBe(true);
     expect(r.why).not.toBe('');
+  });
+  it('fails on a sub-agent error and names the sub-agent', () => {
+    const r = run('tool-error', trace(
+      [{ kind: 'assistant' }, { kind: 'tool_result', tool: 'Grep', agent: 'a1', isError: true, text: 'boom' }],
+      { agents: [{ id: 'a1', type: 'Explore', description: 'Find the auth code' }] },
+    ));
+    expect(r).toEqual({ pass: false, step: 1, why: 'Explore · Find the auth code: Grep failed at step 2.' });
+  });
+  it('reports the earliest failure across agents', () => {
+    const r = run('tool-error', trace([
+      { kind: 'tool_result', tool: 'Grep', agent: 'a1', isError: true },
+      { kind: 'tool_result', tool: 'Bash', isError: true },
+    ]));
+    expect(r.step).toBe(0);
+    expect(r.why).toBe('Sub-agent: Grep failed at step 1.');
   });
 });
 
@@ -140,22 +152,47 @@ describe('unfinished', () => {
   });
 });
 
-describe('subagent-failed', () => {
-  it('fails on a sub-agent error', () => {
-    const r = run('subagent-failed', trace([{ kind: 'tool_result', agent: 'a1', isError: true, text: 'x' }]));
+describe('sub-agents', () => {
+  it('fails unfinished when a sub-agent never replied', () => {
+    const r = run('unfinished', trace([
+      { kind: 'user' },
+      { kind: 'tool_call', tool: 'Bash', agent: 'a1' },
+      { kind: 'assistant', text: 'done' },
+    ]));
     expect(r.pass).toBe(false);
-    expect(r.step).toBe(0);
-    expect(r.why).not.toBe('');
+    expect(r.step).toBe(1);
+    expect(r.why).toBe('Sub-agent: It ends on a Bash call with no final reply, or it is still running.');
   });
-  it('passes on a clean sub-agent', () => {
-    const r = run('subagent-failed', trace([{ kind: 'tool_result', agent: 'a1', text: 'ok' }]));
-    expect(r.pass).toBe(true);
+  it('passes unfinished when a sub-agent ends by handing its result back', () => {
+    const handback = (isError: boolean) => trace([
+      { kind: 'tool_call', tool: 'SubagentHandback', agent: 'a1', callId: 'h' },
+      { kind: 'tool_result', tool: 'SubagentHandback', agent: 'a1', callId: 'h', isError },
+    ]);
+    expect(run('unfinished', handback(false)).pass).toBe(true);
+    expect(run('unfinished', handback(true)).pass).toBe(false);
+  });
+  it('fails retry-loop inside a sub-agent', () => {
+    const calls = ['a', 'b', 'c'].map((id) => ({ kind: 'tool_call' as const, tool: 'Read', agent: 'a1', callId: id, text: '{"p":1}' }));
+    expect(run('retry-loop', trace(calls)).step).toBe(2);
+  });
+  it('agentChecks gives each agent its own results', () => {
+    const t = trace([
+      { kind: 'user' },
+      { kind: 'tool_result', tool: 'Bash', agent: 'a1', isError: true },
+      { kind: 'assistant', agent: 'a1' },
+      { kind: 'assistant' },
+    ]);
+    const r = agentChecks(t);
+    expect([...r.keys()]).toEqual(['main', 'a1']);
+    expect(passesAll(r.get('main')!)).toBe(true);
+    expect(r.get('a1')!['tool-error'].step).toBe(1);
+    expect(passesAll(r.get('a1')!)).toBe(false);
   });
 });
 
 describe('runChecks', () => {
-  it('returns all five ids', () => {
+  it('returns all four ids', () => {
     const r = runChecks(trace([{ kind: 'assistant' }]));
-    expect(Object.keys(r).sort()).toEqual(['rejected', 'retry-loop', 'subagent-failed', 'tool-error', 'unfinished']);
+    expect(Object.keys(r).sort()).toEqual(['rejected', 'retry-loop', 'tool-error', 'unfinished']);
   });
 });

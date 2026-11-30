@@ -246,6 +246,9 @@ button.chip { cursor: pointer; }
 .evals-checks button { appearance: none; width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; text-align: left; border: 1px solid transparent; border-radius: 8px; background: transparent; padding: 8px; cursor: pointer; }
 .evals-checks button:disabled { cursor: default; color: var(--muted); }
 .evals-check-n { font: 500 12px var(--f-mono); font-variant-numeric: tabular-nums; color: var(--muted); }
+.evals-steps-wrap { min-width: 0; }
+.evals-agent-filter { margin-bottom: 12px; }
+.evals-agents li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 8px; }
 .evals-bar { grid-column: 1 / -1; display: block; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
 .evals-bar i { display: block; height: 100%; background: var(--ink); }
 .evals-types li, .evals-list li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }

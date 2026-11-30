@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runChecks, type CheckResults } from './checks';
-import { buildReport, firstFailure, hotspot, stateOf } from './report';
+import { buildReport, byAgent, firstFailure, hotspot, stateOf } from './report';
 import { emptyEvals, setReview } from './reviews';
 import { trace } from './testing';
 import type { Step } from './types';
@@ -86,5 +86,31 @@ describe('hotspot', () => {
     const h = hotspot(ts, run(...ts), 8);
     expect(h.cols).toContain('other');
     expect(h.cols.length).toBeLessThanOrEqual(9);
+  });
+});
+
+describe('byAgent', () => {
+  const explore = (id: string, error: boolean): Partial<Step>[] => [
+    { kind: 'tool_result', tool: 'Grep', agent: id, isError: error },
+    { kind: 'assistant', agent: id },
+  ];
+  const ts = [
+    trace([{ kind: 'user' }, ...explore('x1', false), ...explore('x2', true), { kind: 'assistant' }], {
+      id: 'a',
+      agents: [{ id: 'x1', type: 'Explore' }, { id: 'x2', type: 'Explore' }],
+    }),
+    trace([...bad, ...explore('p1', false)], { id: 'b', agents: [{ id: 'p1', type: 'Plan' }] }),
+  ];
+
+  it('gives one row per agent type, main agent first, with each use judged on its own steps', () => {
+    expect(byAgent(ts)).toEqual([
+      { type: 'Main agent', uses: 2, failed: 1, passRate: 0.5 },
+      { type: 'Explore', uses: 2, failed: 1, passRate: 0.5 },
+      { type: 'Plan', uses: 1, failed: 0, passRate: 1 },
+    ]);
+  });
+
+  it('is in the report', () => {
+    expect(buildReport(ts, run(...ts), emptyEvals).byAgent.map((a) => a.type)).toEqual(['Main agent', 'Explore', 'Plan']);
   });
 });

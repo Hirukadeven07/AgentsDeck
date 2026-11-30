@@ -86,7 +86,39 @@ describe('parseClaudeSession', () => {
     const t = parseClaudeSession(jsonl(...session()), [{ text: sub, meta }])!;
     expect(t.steps.map((s) => s.agent)).toEqual(['main', 'main', 'main', 'a1', 'main', 'a1', 'main']);
     t.steps.forEach((s, k) => expect(s.i).toBe(k));
-    expect(t.agents).toEqual([{ id: 'a1', type: 'Explore', description: 'Find files' }]);
+    expect(t.agents).toEqual([{ id: 'a1', type: 'Explore', description: 'Find files', parent: 'main' }]);
+  });
+
+  describe('who started each sub-agent', () => {
+    const spawn = (sec: number, id: string, input: object) => assistant(sec, [{ type: 'tool_use', id, name: 'Agent', input }]);
+    const sub = (sec: number, agentId: string, content: unknown) => assistant(sec, content, { isSidechain: true, agentId });
+
+    it('links a sub-agent to its call through the meta toolUseId', () => {
+      const main = jsonl(user(1, 'go'), spawn(2, 'tu9', { description: 'Find files', subagent_type: 'Explore' }), assistant(9, 'done'));
+      const t = parseClaudeSession(main, [{ text: jsonl(sub(3, 'a1', 'found')), meta: JSON.stringify({ agentType: 'Explore', toolUseId: 'tu9' }) }])!;
+      expect(t.agents).toEqual([{ id: 'a1', type: 'Explore', description: 'Find files', parent: 'main', callId: 'tu9' }]);
+    });
+
+    it('falls back to the agentId on the call result, and takes type and task from the call', () => {
+      const main = jsonl(
+        user(1, 'go'),
+        spawn(2, 'tu9', { description: 'Plan it', subagent_type: 'Plan' }),
+        user(8, [{ type: 'tool_result', tool_use_id: 'tu9', content: 'ok' }], { toolUseResult: { agentId: 'a1', status: 'completed' } }),
+      );
+      const t = parseClaudeSession(main, [{ text: jsonl(sub(3, 'a1', 'planning')) }])!;
+      expect(t.agents).toEqual([{ id: 'a1', type: 'Plan', description: 'Plan it', parent: 'main', callId: 'tu9' }]);
+    });
+
+    it('names a sub-agent as the parent of one it started', () => {
+      const main = jsonl(user(1, 'go'), spawn(2, 'tu1', { description: 'Outer' }), assistant(9, 'done'));
+      const outer = jsonl(sub(3, 'a1', [{ type: 'tool_use', id: 'tu2', name: 'Agent', input: { description: 'Inner' } }]), sub(6, 'a1', 'ok'));
+      const inner = jsonl(sub(4, 'a2', 'inner work'));
+      const t = parseClaudeSession(main, [
+        { text: outer, meta: JSON.stringify({ toolUseId: 'tu1' }) },
+        { text: inner, meta: JSON.stringify({ toolUseId: 'tu2' }) },
+      ])!;
+      expect(t.agents.map((a) => [a.id, a.parent, a.description])).toEqual([['a1', 'main', 'Outer'], ['a2', 'a1', 'Inner']]);
+    });
   });
 
   describe('Claude Code text that is not your prompt', () => {
