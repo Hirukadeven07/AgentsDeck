@@ -34,6 +34,8 @@ const GLASS: Item[] = [
   ...GFRONT.flatMap(([gy, x0, x1]) => segs(item({ kind: 'glass', x: x0, y: gy - 0.03, w: x1 - x0, d: 0.06, h: PART_H }))),
 ];
 const ITEMS: Item[] = PROPS.flatMap((p) => (p.kind === 'shelf' ? segs(p) : [p]));
+/** Everything that casts a shadow and never moves. Built once, so the shadow cache sees the same list each frame. */
+const SHADOW_VOLS = [...ITEMS, ...WALLS.back.filter((b) => b.kind === 'wall'), ...GLASS.map((p) => ({ ...p, h: 0.25 }))];
 
 const headZ = (a: LiveAgent) => (a.phase === 'work' && SEATED.has(a.seat.st) ? 1.22 : 1.06);
 
@@ -181,15 +183,17 @@ export function drawFloor(ctx: Ctx, cw: number, ch: number, t: number, s: Render
   }
 
   // soft shadows
-  drawShadows(ctx, pr, floorPoly, [...ITEMS, ...WALLS.back.filter((b) => b.kind === 'wall'), ...GLASS.map((p) => ({ ...p, h: 0.25 }))], 0.11, (sx) => {
-    for (const a of agents) {
-      const c0 = pr(a.x + 0.22, a.y + 0.34);
-      sx.beginPath();
-      sx.ellipse(c0[0], c0[1], S * 0.34, S * 0.16, 0, 0, 7);
-      sx.fillStyle = '#000';
-      sx.fill();
-    }
-  });
+  drawShadows(
+    ctx,
+    pr,
+    floorPoly,
+    SHADOW_VOLS,
+    0.11,
+    agents.map((a) => {
+      const [x, y] = pr(a.x + 0.22, a.y + 0.34);
+      return { x, y, rx: S * 0.34, ry: S * 0.16 };
+    }),
+  );
 
   // routes
   for (const a of agents) {
