@@ -13,7 +13,7 @@ import { SidePanel } from './components/SidePanel';
 import { Stage } from './components/Stage';
 import { shortcutBlocked } from './lib/keys';
 import { useMediaQuery } from './lib/useMediaQuery';
-import { pageOfAgent, pageOfSkill, rackPages, rosterPages } from './render/paging';
+import { pageShowing, rackPages, rosterPages } from './render/paging';
 
 const LAYERS: [ViewId, string][] = [
   ['axon', 'Agent floor'],
@@ -65,12 +65,10 @@ export function App({ data, project, bar, evals, sessions, onSessions, onOpenSes
   const [page, setPage] = useState(0);
   // a big project shows the skills layer and the roster a page at a time
   const pages = view === 'skills' ? rackPages(data.skills) : view === 'roster' ? rosterPages(data.tiers) : 1;
-  // on a new layer or project, start on the page holding whatever is open, else the first
-  useEffect(() => {
-    if (view === 'skills' && open?.type === 'skill') setPage(pageOfSkill(data.skills, open.id));
-    else if (view === 'roster' && open?.type === 'agent') setPage(pageOfAgent(data.tiers, open.id));
-    else setPage(0);
-  }, [view, data, open]);
+  // a new layer or project starts on the first page
+  useEffect(() => setPage(0), [view, data]);
+  // then moves to whatever is open; closing it stays on the page it was on
+  useEffect(() => setPage((cur) => pageShowing(view, data, open, cur)), [view, data, open]);
   const shownPage = Math.min(page, pages - 1);
 
   // the canvas reads these every frame without re-rendering React
