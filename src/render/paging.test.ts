@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mockData } from '../data/mock';
 import type { Skill, Tier } from '../data/types';
-import { agentsOnPage, isDense, pageOfAgent, pageOfSkill, rackPages, racksOnPage, rosterPages } from './paging';
+import { agentsOnPage, isDense, pageOfAgent, pageOfSkill, pageShowing, rackPages, racksOnPage, rosterPages } from './paging';
 
 const skills = (sl: number, sf = 0) =>
   Object.fromEntries(
@@ -62,5 +62,25 @@ describe('roster paging', () => {
     expect(pageOfAgent(t, 'L1-0')).toBe(0);
     expect(pageOfAgent(t, 'L1-13')).toBe(2);
     expect(pageOfAgent(t, 'L3-0')).toBe(0);
+  });
+});
+
+describe('the page shown with a window open', () => {
+  const tier = (id: string, n: number) => ({ id, agentIds: Array.from({ length: n }, (_, i) => `${id}${i}`) }) as unknown as Tier;
+  const data = { skills: skills(40, 3), tiers: [tier('x', 14), tier('y', 2)] };
+
+  it('stays put when the window closes', () => {
+    expect(pageShowing('skills', data, null, 2)).toBe(2);
+    expect(pageShowing('roster', data, null, 1)).toBe(1);
+  });
+
+  it('moves to the page holding what was opened', () => {
+    expect(pageShowing('skills', data, { type: 'skill', id: 'a20' }, 0)).toBe(1);
+    expect(pageShowing('roster', data, { type: 'agent', id: 'x13' }, 0)).toBe(2);
+  });
+
+  it('stays put for a rack or agent shown on every page', () => {
+    expect(pageShowing('skills', data, { type: 'skill', id: 'b1' }, 2)).toBe(2);
+    expect(pageShowing('roster', data, { type: 'agent', id: 'y1' }, 1)).toBe(1);
   });
 });

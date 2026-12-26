@@ -1,4 +1,5 @@
-import type { Skill, SkillKind, Tier } from '../data/types';
+import type { AgentsDeckData, Skill, SkillKind, Tier } from '../data/types';
+import type { OpenTarget, ViewId } from './index';
 
 /**
  * The skills layer and the roster are fixed rooms, so a big project is shown a page at a time
@@ -54,4 +55,17 @@ export function pageOfAgent(tiers: Tier[], id: string): number {
   const tier = tiers.find((t) => t.agentIds.includes(id));
   if (!tier || tier.agentIds.length <= AGENTS_PER_STEP) return 0;
   return Math.floor(tier.agentIds.indexOf(id) / AGENTS_PER_STEP);
+}
+
+/** The page to show with this open: the current one when it already shows it, or when nothing on this layer is open. */
+export function pageShowing(view: ViewId, data: Pick<AgentsDeckData, 'skills' | 'tiers'>, open: OpenTarget | null, page: number): number {
+  if (view === 'skills' && open?.type === 'skill') {
+    const s = data.skills[open.id];
+    return !s || racksOnPage(data.skills, s.kind, page).includes(s) ? page : pageOfSkill(data.skills, open.id);
+  }
+  if (view === 'roster' && open?.type === 'agent') {
+    const tier = data.tiers.find((t) => t.agentIds.includes(open.id));
+    return !tier || agentsOnPage(tier, page).includes(open.id) ? page : pageOfAgent(data.tiers, open.id);
+  }
+  return page;
 }
