@@ -11,7 +11,7 @@ import { LayerToggle } from './components/LayerToggle';
 import { Pager } from './components/Pager';
 import { SidePanel } from './components/SidePanel';
 import { Stage } from './components/Stage';
-import { shortcutBlocked } from './lib/keys';
+import { dialogOpen, shortcutBlocked } from './lib/keys';
 import { useMediaQuery } from './lib/useMediaQuery';
 import { pageShowing, rackPages, rosterPages } from './render/paging';
 
@@ -122,6 +122,8 @@ export function App({ data, project, bar, evals, sessions, onSessions, onOpenSes
   useEffect(() => {
     const onHash = () => setViewState(layerFromHash());
     const onKey = (e: KeyboardEvent) => {
+      // an open dialog, such as Connect your project, has the keys to itself
+      if (dialogOpen()) return;
       if (e.key === 'Escape') return setOpen(null);
       // also once the review keys took the press: 1 and 2 mean Pass and Fail there, not a layer
       if (shortcutBlocked(e)) return;
