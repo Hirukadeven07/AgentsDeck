@@ -25,6 +25,7 @@ export function Root() {
   // a session to open in the AI evals tab, asked for from an agent's window; `n` makes asking twice open it twice
   const [openSession, setOpenSession] = useState<{ id: string; n: number } | null>(null);
   const onOpenSession = useCallback((id: string) => setOpenSession((o) => ({ id, n: (o?.n ?? 0) + 1 })), []);
+  const onOpened = useCallback(() => setOpenSession(null), []);
   // a session being replayed on the agent floor; `n` restarts it
   const [replay, setReplay] = useState<{ trace: Trace; n: number } | null>(null);
   const onPlay = useCallback((trace: Trace) => setReplay((r) => ({ trace, n: (r?.n ?? 0) + 1 })), []);
@@ -73,7 +74,7 @@ export function Root() {
         onEndReplay={() => setReplay(null)}
         evals={
           <Suspense fallback={<p className="evals-wait">Opening AI evals…</p>}>
-            <EvalsView api={evals} project={project?.name} open={openSession} onPlay={onPlay} />
+            <EvalsView api={evals} project={project?.name} open={openSession} onOpened={onOpened} onPlay={onPlay} />
           </Suspense>
         }
         bar={
