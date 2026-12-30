@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mockData } from '../data/mock';
+import { mockTraces } from '../data/mock/traces';
+import { planReplay, Replay } from '../sim/replay';
 import { Simulation } from '../sim/simulation';
 import { getAgentInfo, shortTool } from './agentInfo';
 
@@ -36,6 +38,14 @@ describe('getAgentInfo', () => {
 
   it('finds every agent listed in a tier', () => {
     for (const t of mockData.tiers) for (const id of t.agentIds) expect(getAgentInfo(id, sim, mockData).tier).toBe(t.level);
+  });
+
+  it('still describes the demo floor agents while a session replays in their place', () => {
+    const replaying = new Simulation(mockData, new Replay(planReplay(mockTraces[0], mockData.skills)));
+    const atlas = getAgentInfo('atlas', replaying, mockData);
+    expect(atlas.live).toBeUndefined();
+    expect(atlas).toMatchObject({ name: 'Atlas', tier: 1, status: 'idle', skills: ['test-runner'], where: 'Off the floor while a session replays' });
+    for (const tier of mockData.tiers) for (const id of tier.agentIds) expect(() => getAgentInfo(id, replaying, mockData)).not.toThrow();
   });
 
   it('throws for an agent it has never heard of', () => {

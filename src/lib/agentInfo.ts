@@ -36,20 +36,22 @@ export function getAgentInfo(id: string, sim: Simulation, data: AgentsDeckData):
     ...(a.sessionAgent ? { sessionAgent: a.sessionAgent } : {}),
   });
   const live = sim.agents.find((a) => a.id === id);
-  if (live) {
-    const used = live.steps.map((s) => s.tool);
-    const st = STATIONS[live.seat.st];
+  // while a session replays, its agents take the floor and the team's own floor agents wait off it
+  const floor = live ?? data.floorAgents.find((a) => a.id === id);
+  if (floor) {
+    const used = floor.steps.map((s) => s.tool);
+    const st = live && STATIONS[live.seat.st];
     return {
       ...base,
-      ...source(live),
-      live,
-      name: live.name,
-      role: live.role,
-      stats: live.stats,
-      status: live.phase === 'work' ? 'working' : live.phase === 'walk' ? 'walking' : 'idle',
+      ...source(floor),
+      ...(live ? { live } : {}),
+      name: floor.name,
+      role: floor.role,
+      stats: floor.stats,
+      status: live?.phase === 'work' ? 'working' : live?.phase === 'walk' ? 'walking' : 'idle',
       skills: [...new Set(used.filter((x) => data.skills[x]))],
       tools: [...new Set(used.filter((x) => !data.skills[x]))],
-      where: live.phase === 'walk' ? `Walking to ${st.name}` : `At ${st.code} ${st.name}`,
+      where: !st ? 'Off the floor while a session replays' : live.phase === 'walk' ? `Walking to ${st.name}` : `At ${st.code} ${st.name}`,
     };
   }
   const e = data.offFloorAgents.find((a) => a.id === id);
