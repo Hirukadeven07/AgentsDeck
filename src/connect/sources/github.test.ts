@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { scan } from '../scan';
-import { fromGitHub, GitHubError, parseGitHubInput } from './github';
+import { canonicalRepo, fromGitHub, GitHubError, parseGitHubInput } from './github';
 
 describe('parseGitHubInput', () => {
   it('reads owner/repo, full links, .git links and links to a branch or folder', () => {
@@ -61,6 +61,20 @@ describe('fromGitHub', () => {
     expect(tree.paths).toEqual(['AGENTS.md']);
     expect(await tree.read('AGENTS.md')).toBe('Web rules.');
     expect(calls.at(-1)!.url).toBe('https://raw.githubusercontent.com/acme/mono/main/apps/web/AGENTS.md');
+  });
+
+  it('connects a folder whose name is escaped in the link, and links back to it', async () => {
+    const link = 'https://github.com/acme/mono/tree/main/my%20apps/50%25%20web';
+    const { fetchImpl, calls } = fakeGitHub([{ path: 'my apps/50% web/AGENTS.md' }], { 'my apps/50% web/AGENTS.md': 'Web rules.' });
+    const { name, tree } = await fromGitHub(link, fetchImpl);
+    expect(name).toBe('acme/mono/my apps/50% web');
+    expect(await tree.read('AGENTS.md')).toBe('Web rules.');
+    expect(calls.at(-1)!.url).toBe('https://raw.githubusercontent.com/acme/mono/main/my%20apps/50%25%20web/AGENTS.md');
+    expect(canonicalRepo(parseGitHubInput(link)!)).toBe(link);
+  });
+
+  it('takes a link with a stray % as it is written', () => {
+    expect(parseGitHubInput('https://github.com/a/b/tree/main/50%')?.dir).toBe('50%/');
   });
 
   it('never fetches a file GitHub says is over the size limit', async () => {

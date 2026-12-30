@@ -22,6 +22,16 @@ export class GitHubError extends Error {}
 
 const NAME = /^[A-Za-z0-9_.-]+$/;
 
+/** Part of a link as plain text: `my%20app` → `my app`. Text that is not valid escaping, such as a lone `%`, is kept as it is. */
+function unescapeUrl(text: string) {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+const escapePath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
+
 /**
  * Reads `owner/repo`, `https://github.com/owner/repo`, `…/repo.git`, `git@github.com:owner/repo.git`
  * and links to a branch or folder (`…/tree/<branch>/<folder>`). The branch is the first part after
@@ -33,15 +43,15 @@ export function parseGitHubInput(input: string): GitHubRepo | null {
   const short = /^([^/\s]+)\/([^/\s]+)$/.exec(text);
   const [owner, repo, ref, dir] = m ? [m[1], m[2], m[3], m[4]] : short && !text.includes(':') ? [short[1], short[2].replace(/\.git$/, ''), undefined, undefined] : [];
   if (!owner || !repo || !NAME.test(owner) || !NAME.test(repo)) return null;
-  const folder = normalizePath(dir ?? '');
-  return { owner, repo, ref: ref ?? 'HEAD', dir: folder ? folder + '/' : '' };
+  const folder = normalizePath(unescapeUrl(dir ?? ''));
+  return { owner, repo, ref: ref ? unescapeUrl(ref) : 'HEAD', dir: folder ? folder + '/' : '' };
 }
 
 /** The shortest text that connects the same repo, branch and folder again: `owner/repo`, or a full link. */
 export function canonicalRepo(where: GitHubRepo): string {
   const { owner, repo, ref, dir } = where;
   if (ref === 'HEAD' && !dir) return `${owner}/${repo}`;
-  return `https://github.com/${owner}/${repo}/tree/${ref}${dir ? '/' + dir.slice(0, -1) : ''}`;
+  return `https://github.com/${owner}/${repo}/tree/${encodeURIComponent(ref)}${dir ? '/' + escapePath(dir.slice(0, -1)) : ''}`;
 }
 
 interface TreeResponse {
@@ -84,7 +94,7 @@ export async function fromGitHub(input: string, fetchImpl: typeof fetch = fetch)
   const body = (await res.json()) as TreeResponse;
 
   const rawBase = `https://raw.githubusercontent.com/${slug}/${encodeURIComponent(ref)}/`;
-  const rawUrl = (path: string) => rawBase + path.split('/').map(encodeURIComponent).join('/');
+  const rawUrl = (path: string) => rawBase + escapePath(path);
 
   // real files, and symlinks to follow: a linked file reads its target, and a linked folder shows
   // the target folder's files under the link, as tools reading the repo on disk see them

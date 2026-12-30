@@ -21,12 +21,27 @@ const isDone = (api: EvalsApi, id: string) => isReviewed(api.evals.reviews, id);
 /**
  * The AI evals tab. `project` is the connected project's name, which the project filter starts on when it has sessions.
  * `open` is a session asked for from elsewhere, such as an agent's window; a new `n` opens it again.
+ * `onOpened` says it is showing, so the next visit to the tab starts on the overview instead of there.
  */
-export function EvalsView({ api, project, open: asked, onPlay }: { api: EvalsApi; project?: string; open?: { id: string; n: number } | null; onPlay?: (t: Trace) => void }) {
+export function EvalsView({
+  api,
+  project,
+  open: asked,
+  onOpened,
+  onPlay,
+}: {
+  api: EvalsApi;
+  project?: string;
+  open?: { id: string; n: number } | null;
+  onOpened?: () => void;
+  onPlay?: (t: Trace) => void;
+}) {
   const [screen, setScreen] = useState<Screen>(asked ? { kind: 'trace', id: asked.id, from: { kind: 'overview' } } : { kind: 'overview' });
   useEffect(() => {
-    if (asked) setScreen({ kind: 'trace', id: asked.id, from: { kind: 'overview' } });
-  }, [asked]);
+    if (!asked) return;
+    setScreen({ kind: 'trace', id: asked.id, from: { kind: 'overview' } });
+    onOpened?.();
+  }, [asked, onOpened]);
   // the stored sessions load the first time the tab shows, not when the page opens
   const { start } = api;
   useEffect(() => {

@@ -43,8 +43,14 @@ async function readAgentFile(tree: FileTree, path: string, fallbackName: string,
   };
 }
 
-/** The project's own instructions: the override first, as Codex reads them. Only files at the root count. */
-const rootInstructionsPath = (tree: FileTree) => ['AGENTS.override.md', 'AGENTS.md'].find((p) => tree.has(p));
+/**
+ * The project's own instructions: the override first, as Codex reads them. Only files at the root count,
+ * or in `.codex/` when the home folder `~/.codex` itself is what was picked.
+ */
+function rootInstructionsPath(tree: FileTree) {
+  const dir = tree.paths.every((p) => p.startsWith('.codex/')) ? '.codex/' : '';
+  return ['AGENTS.override.md', 'AGENTS.md'].map((p) => dir + p).find((p) => tree.has(p));
+}
 
 /**
  * With no root file, the shallowest AGENTS.md still shows Codex is used here, so the primary
