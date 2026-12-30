@@ -22,8 +22,11 @@ export interface PickedFile {
   text(): Promise<string>;
 }
 
+/** Home folders worth picking on their own. The adapters look for files under these names, so the name stays in the paths. */
+const HOME_FOLDERS = new Set(['.claude', '.codex']);
+
 /**
- * A project from the files of a picked folder. Paths lose the folder's own name. Each file is
+ * A project from the files of a picked folder. Paths lose the folder's own name, unless it is a home folder. Each file is
  * read only when an adapter asks for it, and a file over the size limit is refused from its size,
  * without reading it, so a big repo stays quick to connect.
  */
@@ -34,7 +37,7 @@ export function fromPickedFiles(files: Iterable<PickedFile>): SourcedTree {
   const folder = list.length && list.every((f) => rel(f).includes('/')) ? first.slice(0, first.indexOf('/')) : '';
   const byPath = new Map<string, PickedFile>();
   for (const f of list) {
-    const path = folder ? rel(f).slice(folder.length + 1) : rel(f);
+    const path = folder && !HOME_FOLDERS.has(folder) ? rel(f).slice(folder.length + 1) : rel(f);
     if (path) byPath.set(path, f);
   }
   const tree = makeTree(

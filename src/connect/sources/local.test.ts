@@ -52,6 +52,34 @@ describe('fromPickedFiles', () => {
   });
 });
 
+describe('picking a home folder', () => {
+  it('finds the agents, commands, skills and model in ~/.claude', async () => {
+    const { name, tree } = fromPickedFiles([
+      picked('.claude/CLAUDE.md', 'Be brief.'),
+      picked('.claude/settings.json', '{"model": "opus"}'),
+      picked('.claude/agents/reviewer.md', '---\nname: reviewer\ndescription: Reviews changes.\n---\nReview.'),
+      picked('.claude/commands/ship.md', 'Ship it.'),
+      picked('.claude/skills/pr/SKILL.md', '---\nname: pr\ndescription: Write PR bodies.\n---\nBody'),
+    ]);
+    expect(name).toBe('.claude');
+    const { data, summary } = await scan(tree);
+    expect(summary).toMatchObject({ agents: 2, skills: 2, platforms: ['claude-code'] });
+    expect(data.offFloorAgents[0]).toMatchObject({ id: 'claude-code', instructions: 'Be brief.', stats: { model: 'opus' } });
+    expect(data.offFloorAgents.map((a) => a.id)).toContain('reviewer');
+  });
+
+  it('finds the agents, instructions and model in ~/.codex', async () => {
+    const { tree } = fromPickedFiles([
+      picked('.codex/AGENTS.md', 'Be brief.'),
+      picked('.codex/config.toml', 'model = "gpt-5.5-codex"'),
+      picked('.codex/agents/explorer.toml', 'name = "explorer"\ndescription = "Maps code."\ndeveloper_instructions = "Explore."'),
+    ]);
+    const { data } = await scan(tree);
+    expect(data.offFloorAgents.map((a) => a.id)).toEqual(['codex', 'explorer']);
+    expect(data.offFloorAgents[0]).toMatchObject({ instructions: 'Be brief.', stats: { model: 'gpt-5.5-codex' }, origin: { path: '.codex/AGENTS.md' } });
+  });
+});
+
 describe('fromManifestText', () => {
   it('makes a one-file project from pasted manifest text', async () => {
     const { name, tree } = fromManifestText('{"version": 1, "agents": [{"id": "bot", "provider": "Vertex AI"}]}');
